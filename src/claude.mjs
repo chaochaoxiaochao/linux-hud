@@ -130,9 +130,36 @@ function identity(status, env) {
   return accountKey('claude', env.CLAUDE_CONFIG_DIR ?? '', status.email, status.orgId);
 }
 
+function queryFailure(error) {
+  switch (error?.message) {
+    case 'usage_missing': return ['quota_unavailable', 'CLI 暂未返回额度。'];
+    case 'cli_timeout': return ['timeout', '额度查询超时。'];
+    case 'usage_schema': case 'cli_schema': return ['invalid_response', 'CLI 额度格式不兼容。'];
+    case 'cli_missing': return ['cli_unavailable', '无法启动 Claude CLI。'];
+    default: return ['query_failed', '额度查询失败。'];
+  }
+}
+
 export function createClaudeReader({ env: input = process.env, run = runClaude, now = Date.now } = {}) {
-  let previous;
+  let previous, currentId, failures = 0, retryAt = null, queryError = '', notice = '';
+  const reset = () => {
+    previous = undefined;
+    currentId = undefined;
+    failures = 0;
+    retryAt = null;
+    queryError = '';
+    notice = '';
+  };
+  const account = (status, windows) => ({
+    id: currentId, label: maskedEmail(status.email) || 'Claude 订阅',
+    plan: planName(status.subscriptionType),
+    status: windows ? 'live' : previous ? 'stale' : 'unavailable',
+    notice, queryError, retryAt, blocked: false,
+    observedAt: windows ? now() : previous?.observedAt ?? null,
+    windows: windows ?? previous?.windows ?? [],
+  });
   return async function readClaude(signal) {
+    if (signal?.aborted) throw signal.reason;
     let env;
     try { env = claudeEnvironment(input); }
     catch { return provider('claude', [], '检测到 API key 或后端覆盖；已停止订阅查询，避免账户混淆。'); }
@@ -141,33 +168,45 @@ export function createClaudeReader({ env: input = process.env, run = runClaude, 
       const options = { env, cwd, signal };
       const before = await run(['auth', 'status', '--json'], { ...options, timeoutMs: 12_000 });
       const id = identity(before, env);
-      let windows, issue = '';
+      if (id !== currentId) { reset(); currentId = id; }
+      // Still check the login locally on every refresh. Never lend another
+      // account the previous observation or its cooldown.
+      if (retryAt !== null && now() < retryAt) return provider('claude', [account(before)]);
+      let windows, failure;
       try {
         windows = claudeWindows(await run(USAGE_ARGS, { ...options, usage: true }));
-      } catch {
+      } catch (error) {
         if (signal?.aborted) throw signal.reason;
-        issue = 'CLI 未返回可用额度，请稍后刷新。';
+        failure = queryFailure(error);
       }
       const after = await run(['auth', 'status', '--json'], { ...options, timeoutMs: 12_000 });
       if (id !== identity(after, env)) {
-        previous = undefined;
+        reset();
         return provider('claude', [], '查询期间 Claude 登录已变化，请刷新。');
       }
-      const old = previous?.id === id ? previous : undefined;
-      const account = {
-        id, label: maskedEmail(after.email) || 'Claude 订阅',
-        plan: planName(after.subscriptionType),
-        status: windows ? 'live' : old ? 'stale' : 'unavailable',
-        notice: issue, blocked: false, observedAt: windows ? now() : old?.observedAt ?? null,
-        windows: windows ?? old?.windows ?? [],
-      };
-      if (windows) previous = account;
-      return provider('claude', [account]);
+      if (failure) {
+        failures = Math.min(failures + 1, 4);
+        // get_usage omits the upstream status and Retry-After. Missing quota
+        // alone is NOT proof of 429. Use conservative local failure backoff.
+        retryAt = now() + Math.min(300_000 * 2 ** (failures - 1), 1800_000);
+        [queryError, notice] = failure;
+      } else {
+        failures = 0;
+        retryAt = null;
+        queryError = '';
+        notice = '';
+      }
+      const result = account(after, windows);
+      if (windows) previous = result;
+      return provider('claude', [result]);
     } catch {
       if (signal?.aborted) throw signal.reason;
+      reset();
       return provider('claude', [], '无法确认 Claude 订阅登录。请检查 claude auth status 和插件环境变量。');
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
   };
 }
+
+export { createClaudeReader as createReader };

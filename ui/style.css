@@ -34,6 +34,10 @@ button:disabled { opacity: .45; cursor: wait; }
 .warning { color: var(--yellow); }
 .danger { color: var(--red); }
 .stale { color: #969696; }
+.available { color: #73d89b; }
+.unavailable { color: var(--red); }
+.unknown { color: #969696; }
+.availability { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .healthy .chip-number { color: #f0f0f0; }
 #dropdown { position: absolute; top: 26px; width: 552px; padding-top: 10px; z-index: 5; }
 #panel { border: 1px solid #333333; border-radius: 14px; padding: 14px; background: #1e1e1e; box-shadow: 0 18px 48px #0008; display: flex; flex-direction: column; gap: 10px; }

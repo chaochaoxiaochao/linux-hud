@@ -125,6 +125,12 @@ def screenshot(name):
     time.sleep(.2)
     subprocess.run(["import", "-window", "root", f"artifacts/{name}.png"], check=True, timeout=10)
 
+def quota_failure_notice():
+    # Accept the deployed legacy backend as well as the new safe categories.
+    prefixes = ("CLI 未返回可用额度", "CLI 暂未返回额度", "额度查询超时",
+                "CLI 额度格式不兼容", "无法启动 Claude CLI", "额度查询失败")
+    return any(a.name.startswith(prefixes) for a in actors() if a.getRoleName() == "label")
+
 
 def extension_ready():
     try:
@@ -146,7 +152,17 @@ pointer(claude)
 wait(lambda: find("Claude Code · pi", role="label"), "hover opens Claude panel")
 wait(lambda: find("当前登录", role="label"), "real Claude account arrives", seconds=45)
 wait(lambda: "已用" in find("Claude ", prefix=True, role="push button").name,
-     "real Claude quota arrives (allow one normal poll after provider throttling)", seconds=180)
+     "real Claude quota observation arrives (fresh or explicitly stale)", seconds=180)
+wait(lambda: any(f" {state} " in find("Claude ", prefix=True, role="push button").name
+                 for state in ("可用", "不可用", "未知")),
+     "Claude availability label")
+if " 未知 " in find("Claude ", prefix=True, role="push button").name:
+    assert quota_failure_notice()
+    assert "上次已用" in find("Claude ", prefix=True, role="push button").name
+wait(lambda: any(re.fullmatch(r"(?:上次)?已用 · \d{2}:\d{2} 重置", a.name) for a in actors() if a.getRoleName() == "label"),
+     "Claude five-hour wall-clock reset")
+wait(lambda: any("后重置" in a.name for a in actors() if a.getRoleName() == "label"),
+     "Claude weekly relative reset")
 screenshot("native-claude")
 move(30, 500)
 wait(lambda: not find("Claude Code · pi", role="label"), "leave closes unpinned panel")
@@ -202,6 +218,11 @@ move(30, 500)
 time.sleep(.5)
 assert find("Codex · pi 账号池", role="label"), "pinned panel closed on leave"
 wait(lambda: find("最近使用", role="label"), "real pool accounts arrive", seconds=45)
+wait(lambda: any(f" {state} " in find("Codex ", prefix=True, role="push button").name
+                 for state in ("可用", "不可用", "未知")),
+     "Codex availability label")
+wait(lambda: any(re.fullmatch(r"(?:上次)?已用 · \d{2}:\d{2} 重置", a.name) for a in actors() if a.getRoleName() == "label"),
+     "Codex five-hour wall-clock reset")
 screenshot("native-codex")
 key("Escape")
 wait(lambda: not find("Codex · pi 账号池", role="label"), "Escape closes pinned panel")
@@ -215,17 +236,28 @@ wait(lambda: any("正在刷新" in a.name for a in actors() if a.getRoleName() =
 wait(lambda: not any("正在刷新" in a.name for a in actors() if a.getRoleName() == "label"), "refresh finishes", seconds=45)
 pointer(find("额度显示设置", role="push button"), click=True)
 wait(lambda: find("芯片显示的账号", role="label"), "native preferences open", seconds=50)
-schema_dir = Path.home() / ".local/share/gnome-shell/extensions/pi-quota-hud@local/schemas"
+extension_dir = Path(os.environ.get("HUD_EXTENSION_DIR",
+                                  str(Path.home() / ".local/share/gnome-shell/extensions/pi-quota-hud@local")))
+schema_dir = extension_dir / "schemas"
 def setting():
     return subprocess.check_output([
         "gsettings", "--schemadir", str(schema_dir), "get",
         "org.gnome.shell.extensions.pi-quota-hud", "show-reset",
     ], text=True).strip()
 original = setting()
-pointer(find("显示重置倒计时", role="list item"), click=True)
-wait(lambda: setting() != original, "native setting changes")
-pointer(find("显示重置倒计时", role="list item"), click=True)
-wait(lambda: setting() == original, "native setting restored")
+source = Gio.SettingsSchemaSource.new_from_directory(str(schema_dir), Gio.SettingsSchemaSource.get_default(), False)
+settings = Gio.Settings.new_full(source.lookup("org.gnome.shell.extensions.pi-quota-hud", False), None, None)
+original_user_value = settings.get_user_value("show-reset")
+try:
+    pointer(find("显示重置时间", role="list item"), click=True)
+    wait(lambda: setting() != original, "native setting changes")
+finally:
+    if original_user_value is None:
+        settings.reset("show-reset")
+    else:
+        settings.set_value("show-reset", original_user_value)
+    Gio.Settings.sync()
+wait(lambda: setting() == original, "native setting restored, including unset state")
 screenshot("native-settings")
 pointer(find("Close", role="push button"), click=True)
 wait(lambda: not find("Pi Quota HUD", role="frame"), "close preferences")
@@ -262,7 +294,7 @@ wait(lambda: find("Claude Code · pi", role="label"), "inspect re-enabled source
 if "已用" not in find("Claude ", prefix=True, role="push button").name:
     # A second immediate lookup can be throttled by the real service. The
     # lifecycle contract is a reloaded account with explicit unknown data.
-    assert find("CLI 未返回可用额度，请稍后刷新。", role="label")
+    assert quota_failure_notice()
     print("Re-enabled source: real account loaded; quota temporarily unavailable and explicitly labelled.")
 screenshot("native-reenabled")
 key("Escape")

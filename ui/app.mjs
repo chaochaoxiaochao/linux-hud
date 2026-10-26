@@ -1,4 +1,5 @@
 import { demoSnapshot } from './demo.mjs';
+import sources from './sources.mjs';
 const P = globalThis.Presentation;
 const $ = selector => document.querySelector(selector);
 let snapshot = demoSnapshot(), prefs = { ...P.defaults };
@@ -39,6 +40,7 @@ function renderChip(provider) {
   const model = P.chip(provider, prefs);
   const chip = chips.get(provider.id);
   chip.replaceChildren(element('span', 'chip-name', provider.title), element('span', 'chip-alias', model.alias));
+  chip.append(element('span', `availability ${model.availability.state}`, model.availability.label));
   for (const m of model.metrics) {
     const metric = element('span', `chip-metric ${m.state}`);
     const track = element('span', 'mini-track'), fill = element('span', 'mini-fill');
@@ -57,22 +59,24 @@ function renderChip(provider) {
   }
   chip.append(element('span', 'arrow', '⌄'));
   chip.setAttribute('aria-expanded', String(menu.openId === provider.id));
-  chip.setAttribute('aria-label', `${provider.title} ${model.alias} ${model.metrics.map(m => m.label + m.caption + m.percent).join('，')}`);
+  chip.setAttribute('aria-label', `${provider.title} ${model.alias} ${model.availability.label} ${model.metrics.map(m => m.label + m.caption + m.percent).join('，')}`);
 }
 function accountCard(account, provider) {
   const selected = P.select(provider, prefs)?.id === account.id;
   const card = element('article', `account${selected ? ' selected' : ''}`);
   const head = element('div', 'account-heading'), info = element('div', 'account-info'), top = element('div', 'account-top');
-  const status = P.chip({ ...provider, accounts: [account] }, prefs).dots[0].state;
-  head.append(element('span', `dot ${status}`));
-  top.append(element('span', 'account-name', P.alias(account, provider.id)));
+  const status = P.availability(account);
+  head.append(element('span', `dot ${status.state}`));
+  top.append(element('span', 'account-name', P.alias(account, provider)));
   if (account.plan) top.append(element('span', 'plan', account.plan.toUpperCase()));
+  top.append(element('span', `availability ${status.state}`, status.label));
   info.append(top, element('span', 'account-email', account.label));
   head.append(info);
-  const badge = P.accountBadge(account, provider.id);
+  const badge = P.accountBadge(account, provider);
   if (badge) head.append(element('span', 'badge', badge));
   card.append(head);
-  if (account.notice) card.append(element('p', 'notice', account.notice));
+  const notice = P.queryNotice(account);
+  if (notice) card.append(element('p', 'notice', notice));
   if (account.blocked) card.append(element('p', 'notice', '服务商报告限额中'));
   const windows = element('div', 'windows');
   for (const window of account.windows) {
@@ -96,7 +100,7 @@ function render() {
   $('#dropdown').hidden = !menu.openId;
   if (!menu.openId) return;
   const provider = snapshot.providers.find(p => p.id === menu.openId);
-  $('#provider-title').textContent = provider.id === 'claude' ? 'Claude Code · pi' : 'Codex · pi 账号池';
+  $('#provider-title').textContent = provider.panelTitle;
   const observed = provider.accounts.map(a => a.observedAt).filter(Boolean);
   $('#sync').textContent = `${provider.accounts.length} 个账号 · ${prefs.displayMode === 'used' ? '显示已用' : '显示剩余'} · ${snapshot.refreshing ? '正在刷新…' : observed.length ? new Date(Math.min(...observed)).toLocaleTimeString('zh-CN') + ' 观测' : '暂无观测'}`;
   $('#pin').setAttribute('aria-pressed', String(menu.pinnedId === menu.openId));
@@ -107,7 +111,7 @@ function render() {
   $('#notice').hidden = !provider.message;
   positionPanel();
 }
-for (const id of ['claude', 'codex']) {
+for (const { id } of [...sources].sort((a, b) => a.position - b.position)) {
   const chip = element('button', 'chip');
   chip.id = `chip-${id}`;
   chip.setAttribute('aria-controls', 'panel'); chip.setAttribute('aria-haspopup', 'true');

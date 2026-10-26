@@ -90,7 +90,8 @@ gnome-extensions disable pi-quota-hud@local
    发布截图先确认脱敏。依赖按 lockfile 安装，安装时使用 `--ignore-scripts --legacy-peer-deps`。
 3. 更新 `README.md` 的用户步骤及 `docs/verification.md` 的本次证据、限制和必要迁移说明。
    明确源码版本、实际安装版本和已加载版本是否一致。
-4. 需要部署时走下节流程。若对外发包，先确定真实的分发方式，再验证发布包能独立安装；
+4. 需要部署时走下节流程；区分文件部署和已加载版本，Shell 重载按其中的授权与检查执行。
+   若对外发包，先确定真实的分发方式，再验证发布包能独立安装；
    本机源码运行通过不等于发布包通过。
 5. 标签、推送、公开上传和 npm 发布依照用户明确授权执行。没有远端或发布权限时报告阻塞，
    不把本机安装、服务 running 或打了标签称为“已公开发布”。
@@ -121,9 +122,21 @@ gnome-extensions disable pi-quota-hud@local
    - **扩展 JavaScript、原生设置代码或模块**：GNOME 缓存代码，停用/启用不保证载入新版。
      提醒用户保存工作；X11 可用 Alt+F2 → `r` → 回车，其他会话用重新登录。
      未经许可不替用户重启 Shell。之后直接 `gnome-extensions enable pi-quota-hud@local`。
+     用户明确授权代为重载时，先核对当前会话为 X11、会话 D-Bus 与 Shell 的 DISPLAY 一致，
+     且现有 `org.gnome.Shell@x11.service` 正在托管该 Shell、`Restart=always`。
+     还需检查该 unit 的 KillMode 和 cgroup 内其他进程；`control-group` 会在退出时连带清理
+     挂在 Shell 下的 Fcitx / 搜狗或其他应用。发现此类进程时先告知影响，取得额外确认或改用
+     用户手动 Alt+F2 → `r`；不能把 service 重启当成与 `r` 完全等价的无副作用热加载。
+     条件及影响均确认后才可用
+     `systemctl --user kill --kill-who=main --signal=SIGTERM org.gnome.Shell@x11.service`
+     让原会话机制重启 Shell，不另启非托管窗口管理器；条件不成立时使用前述手动路径。
+     等待新的 MainPID 和 active / running，恢复扩展并确认 ENABLED、扩展错误为空；
+     对比 HUD 后台 PID、服务与 socket，分别记录重载和后台连续性，不以进程状态冒充 GUI 验收。
    - **schema 或偏好迁移**：重新编译部署并验证原生设置；保留现有用户值，迁移不兼容时先说明。
 5. 检查后台 `active`、自启动 `enabled`、顶栏状态、真实账户、断开重连，以及安装文件是否匹配源码。
    若等待用户重载，交付中明确“后台已更新运行，顶栏待重载”，不要说全部已生效。
+   Shell 重载后请用户确认搜狗等输入法仍能输入中文；异常先只读排查。
+   修改输入法配置、自启动或重启输入法进程需另行确认，不作为 HUD 部署的隐含步骤。
 
 后续登录应由 systemd 和 GNOME 各自自动启动；不要求用户每次登录运行 npm。
 升级 Node/Claude 或迁移路径后，重新安装以刷新单元中的绝对路径。

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "codex",
+    "title": "Codex",
+    "panelTitle": "Codex · pi 账号池",
+    "subtitle": "ChatGPT · pi 账号池",
+    "position": 2,
+    "accountAlias": "账号",
+    "accountBadge": "",
+    "managementTitle": "Codex / ChatGPT 账号池",
+    "managementNotice": "在 pi 中运行 /codex_pool。刷新登录：/codex_pool status",
+    "reader": "codex.mjs"
+  },
+  {
+    "id": "claude",
+    "title": "Claude",
+    "panelTitle": "Claude Code · pi",
+    "subtitle": "Pro / Max · pi-claude-code",
+    "position": 1,
+    "accountAlias": "当前登录",
+    "accountBadge": "当前登录",
+    "managementTitle": "pi-claude-code",
+    "managementNotice": "沿用 Claude Code 登录。管理命令：claude auth login",
+    "reader": "claude.mjs"
+  }
+]

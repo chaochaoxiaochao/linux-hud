@@ -36,9 +36,12 @@ try {
 try {
   await cp(join(root, 'extension'), stage, { recursive: true, errorOnExist: true, force: false });
   await cp(join(root, 'src'), join(stage, 'backend/src'), { recursive: true });
+  await mkdir(join(stage, 'backend/extension'), { recursive: true });
+  await cp(join(root, 'extension/sources.json'), join(stage, 'backend/extension/sources.json'));
   await cp(join(root, 'node_modules'), join(stage, 'backend/node_modules'), { recursive: true });
   await mkdir(join(stage, 'backend/ui'), { recursive: true });
   await cp(join(root, 'ui/demo.mjs'), join(stage, 'backend/ui/demo.mjs'));
+  await cp(join(root, 'ui/sources.mjs'), join(stage, 'backend/ui/sources.mjs'));
   const compiled = spawnSync('glib-compile-schemas', [join(stage, 'schemas')], { encoding: 'utf8' });
   if (compiled.status !== 0) throw new Error(compiled.stderr || 'Could not compile GSettings schemas.');
   if (existed) {

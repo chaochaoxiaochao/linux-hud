@@ -32,13 +32,10 @@ const makeReader = () => signal => new Promise(resolve => {
   signal.addEventListener('abort', () => resolve({ id: 'synthetic', accounts: [] }), { once: true });
 });
 const modules = {
-  'node:os': await synthetic({ homedir: () => '/SYNTHETIC' }),
-  'node:path': await synthetic({ join: (...parts) => parts.join('/') }),
   'node:readline': await synthetic({ createInterface: () => input }),
   'node:child_process': await synthetic({ spawn: () => assert.fail('No real notifications in fixture') }),
   './monitor.mjs': await synthetic({ createMonitor }),
-  './codex.mjs': await synthetic({ createCodexReader: makeReader }),
-  './claude.mjs': await synthetic({ createClaudeReader: makeReader }),
+  './sources.mjs': await synthetic({ createReaders: async () => ({ codex: makeReader(), claude: makeReader() }) }),
 };
 const module = new vm.SourceTextModule(await readFile(new URL('../../src/collector.mjs', import.meta.url), 'utf8'), {
   context, importModuleDynamically: specifier => modules[specifier],

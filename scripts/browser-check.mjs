@@ -1,7 +1,7 @@
 // Run with a skill-managed Chrome on :9222 and npm run preview on :4173.
 // Uses real CDP pointer/keyboard input. No credentials or live data are served.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const port = process.env.BROWSER_DEBUG_PORT || '9222';
 const target = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent('http://127.0.0.1:4173/?demo=1')}`,
@@ -72,6 +72,10 @@ try {
   assert.equal(await evaluate('document.querySelectorAll(".account").length'), 2);
   assert.equal(await evaluate('document.querySelectorAll("[role=progressbar]").length'), 4);
   assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示已用/);
+  assert.equal(await evaluate('document.querySelector("#chip-codex .availability").textContent'), '可用');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(115, 216, 155)');
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}:\d{2} 重置/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /后重置/);
   await move('#panel');
   await sleep(350);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
@@ -80,6 +84,9 @@ try {
   await waitFor('document.querySelector("#dropdown").hidden');
   await click('#chip-claude');
   assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
+  assert.equal(await evaluate('document.querySelector("#chip-claude .availability").textContent'), '可用');
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}:\d{2} 重置/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /后重置/);
   await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
   await sleep(400);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
@@ -121,6 +128,17 @@ try {
   await click('#settings-close');
   await click('#chip-codex');
   assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示剩余/);
+  for (const id of ['claude', 'codex']) {
+    await key('Escape', 'Escape', 27);
+    await evaluate(`(async()=>{const {demoSnapshot}=await import('./demo.mjs');const s=demoSnapshot();
+      s.providers.find(p=>p.id===${JSON.stringify(id)}).accounts[0].windows[0].usedPercent=100;
+      window.hud.receive(s)})()`);
+    await click(`#chip-${id}`);
+    assert.equal(await evaluate(`document.querySelector("#chip-${id} .availability").textContent`), '不可用');
+    assert.equal(await evaluate('document.querySelector("#accounts .availability").textContent'), '不可用');
+    assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(255, 107, 94)');
+    await screenshot(`chrome-${id}-unavailable`);
+  }
   await evaluate(`(async()=>{const {demoSnapshot}=await import('./demo.mjs');const s=demoSnapshot();
     s.providers[0].accounts[0].label='<img src=x onerror=alert(1)>';
     s.providers[0].accounts[0].status='stale';
@@ -130,14 +148,51 @@ try {
   assert.equal(await evaluate('document.querySelector(".account-email img")'), null);
   assert.match(await evaluate('document.querySelector("#accounts").textContent'), /上次剩余/);
   assert.match(await evaluate('document.querySelector("#accounts").textContent'), /不等于未使用/);
+  assert.equal(await evaluate('document.querySelector("#accounts .availability").textContent'), '未知');
+  assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(150, 150, 150)');
   await screenshot('chrome-unavailable');
   await cdp('Emulation.setDeviceMetricsOverride', {width:375,height:850,deviceScaleFactor:1,mobile:false});
   await sleep(200);
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
   assert.ok(await evaluate('document.querySelector("#panel").getBoundingClientRect().right <= innerWidth'));
   await screenshot('chrome-narrow');
+  await cdp('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await key('Escape', 'Escape', 27);
+  await evaluate(`(async()=>{const {demoSnapshot}=await import('./demo.mjs');const s=demoSnapshot();
+    const a=s.providers.find(p=>p.id==='claude').accounts[0];
+    a.status='stale';a.notice='CLI 暂未返回额度。';a.queryError='quota_unavailable';a.retryAt=Date.now()+300000;
+    window.hud.receive(s)})()`);
+  await click('#chip-claude');
+  assert.match(await evaluate('document.querySelector("#accounts").textContent'), /暂停额度查询，最早 \d{2}:\d{2} 自动重试/);
+  assert.equal(await evaluate('document.querySelector("#accounts .availability").textContent'), '未知');
+  assert.match(await evaluate('document.querySelector("#accounts").textContent'), /上次剩余/);
+  await screenshot('chrome-claude-retry');
+  // Supply one extra registration at the module seam. No UI/core file or
+  // credentials are modified; the added source has no synthetic quota.
+  const sources = JSON.parse(await readFile(new URL('../extension/sources.json', import.meta.url), 'utf8'));
+  sources.push({
+    id: 'test-source', title: 'Test', panelTitle: '测试来源 · 合成注册',
+    subtitle: 'Synthetic registration only', position: 3, accountAlias: '测试账号', accountBadge: '',
+    managementTitle: 'Test', managementNotice: 'Synthetic only', reader: 'test-source.mjs',
+  });
+  socket.addEventListener('message', ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.method === 'Fetch.requestPaused') void cdp('Fetch.fulfillRequest', {
+      requestId: m.params.requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'text/javascript' }],
+      body: Buffer.from(`export default ${JSON.stringify(sources)};`).toString('base64'),
+    }).catch(error => errors.push(error.message));
+  });
+  await cdp('Fetch.enable', {patterns:[{urlPattern:'*/sources.mjs',requestStage:'Request'}]});
+  await cdp('Page.reload', {ignoreCache:true});
+  await waitFor('document.querySelectorAll(".chip").length === 3');
+  await click('#chip-test-source');
+  assert.equal(await evaluate('document.querySelector("#provider-title").textContent'), '测试来源 · 合成注册');
+  assert.equal(await evaluate('document.querySelector("#chip-test-source .availability").textContent'), '未知');
+  assert.match(await evaluate('document.querySelector("#sync").textContent'), /0 个账号/);
+  await screenshot('chrome-third-source');
   assert.deepEqual(errors, []);
-  console.log('Chrome CDP: hover/leave, hover bridge, cross-provider pin restoration, Escape/Tab/Enter, refresh, settings, display units, stale/unknown, escaping, narrow viewport: PASS');
+  console.log('Chrome CDP: interaction regression, retry notice, and third registered source without UI branches: PASS');
 } finally {
   socket.close();
   await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`);

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import {
   readAuthEntries, readPoolState, poolSnapshotFromEntries,
   accountIdOf, accountProfileOf, fetchAccountUsage, storedUsage,
@@ -70,7 +71,10 @@ function priorUsage(cached, record, now) {
     .sort((a, b) => b.observedAtMs - a.observedAtMs)[0];
 }
 
-export function createCodexReader({ agentDir, fetch = globalThis.fetch, now = Date.now }) {
+export function createCodexReader({
+  env = process.env, agentDir = env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
+  fetch = globalThis.fetch, now = Date.now,
+} = {}) {
   const cached = new Map();
   const authPath = join(agentDir, 'auth.json');
   const statePath = join(agentDir, 'openai-account-pool', 'state.json');
@@ -138,3 +142,5 @@ export function createCodexReader({ agentDir, fetch = globalThis.fetch, now = Da
     return provider('codex', result);
   };
 }
+
+export { createCodexReader as createReader };

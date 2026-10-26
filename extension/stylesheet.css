@@ -2,6 +2,7 @@
 .quota-chip-name { font-weight: bold; color: #f0f0f0; }
 .quota-alias, .quota-short, .quota-reset, .quota-muted { color: #a8a8a8; }
 .quota-alias, .quota-short, .quota-reset { font-size: 13px; }
+.quota-availability { font-size: 13px; font-weight: bold; }
 .quota-metric-chip { spacing: 4px; }
 .quota-number { font-family: monospace; font-size: 14px; font-weight: bold; }
 .quota-dot { border-radius: 5px; width: 5px; height: 5px; margin: 0 2px; }

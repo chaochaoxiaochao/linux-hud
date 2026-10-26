@@ -1,5 +1,6 @@
 const { Adw, Gtk, Gio } = imports.gi;
 const ExtensionUtils = imports.misc.extensionUtils;
+const Sources = ExtensionUtils.getCurrentExtension().imports.sources.Sources;
 
 function init() {}
 
@@ -35,7 +36,7 @@ function fillPreferencesWindow(window) {
   }
   choice(display, '芯片显示的账号', 'chip-mode', [['recent', '最近使用 / 首选'], ['best', '最空闲的可用账号']]);
   choice(display, '额度口径', 'display-mode', [['used', '已用额度（设计稿）'], ['remaining', '剩余额度']]);
-  toggle(display, '显示重置倒计时', 'show-reset');
+  toggle(display, '显示重置时间', 'show-reset');
   toggle(display, '显示各账号状态圆点', 'show-dots');
   const behavior = new Adw.PreferencesGroup({ title: '下拉与刷新' });
   page.add(behavior);
@@ -48,6 +49,6 @@ function fillPreferencesWindow(window) {
     description: 'Codex“最近使用”是整台机器最近一次成功请求的账号，不代表所有 pi 会话都在使用它。',
   });
   page.add(accounts);
-  accounts.add(new Adw.ActionRow({ title: 'Codex / ChatGPT 账号池', subtitle: '在 pi 中运行 /codex_pool。刷新登录：/codex_pool status' }));
-  accounts.add(new Adw.ActionRow({ title: 'pi-claude-code', subtitle: '沿用 Claude Code 登录。管理命令：claude auth login' }));
+  for (const source of Sources)
+    accounts.add(new Adw.ActionRow({ title: source.managementTitle, subtitle: source.managementNotice }));
 }

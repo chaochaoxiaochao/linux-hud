@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { sourceDefinition, sourceMetadata } from './sources.mjs';
 
 export const accountKey = (...parts) =>
   createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 20);
@@ -29,8 +30,7 @@ export function codexWindows(usage) {
 
 export function provider(id, accounts = [], message = '') {
   return {
-    id, title: id === 'codex' ? 'Codex' : 'Claude',
-    subtitle: id === 'codex' ? 'ChatGPT · pi 账号池' : 'Pro / Max · pi-claude-code',
+    ...sourceMetadata(sourceDefinition(id)),
     accounts, message,
   };
 }

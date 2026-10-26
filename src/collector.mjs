@@ -1,5 +1,3 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createMonitor } from './monitor.mjs';
 import { spawn } from 'node:child_process';
@@ -54,13 +52,8 @@ if (demo) {
     stop() {},
   };
 } else {
-  const [{ createCodexReader }, { createClaudeReader }] = await Promise.all([
-    import('./codex.mjs'), import('./claude.mjs'),
-  ]);
-  monitor = createMonitor({
-    codex: createCodexReader({ agentDir: process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent') }),
-    claude: createClaudeReader(),
-  }, send, { pollSeconds, alertPercent,
+  const { createReaders } = await import('./sources.mjs');
+  monitor = createMonitor(await createReaders(), send, { pollSeconds, alertPercent,
     notifications: process.env.HUD_NOTIFICATIONS === undefined ? saved.notifications ?? true : process.env.HUD_NOTIFICATIONS !== '0' });
 }
 

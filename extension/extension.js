@@ -7,7 +7,11 @@ const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
 const P = Me.imports.presentation.Presentation;
 const MenuState = Me.imports.menuState.MenuState;
-const COLORS = { healthy: '#9db8ff', warning: '#f5c046', danger: '#ff6b5e', stale: '#888888' };
+const Sources = Me.imports.sources.Sources;
+const COLORS = {
+  healthy: '#9db8ff', warning: '#f5c046', danger: '#ff6b5e', stale: '#888888',
+  available: '#73d89b', unavailable: '#ff6b5e', unknown: '#888888',
+};
 
 function label(text, style = 'quota-muted', expand = false) {
   return new St.Label({ text: String(text), style_class: style, x_expand: expand, y_align: Clutter.ActorAlign.CENTER });
@@ -65,9 +69,11 @@ class QuotaMenu extends PopupMenu.PopupMenu {
 }
 
 class Indicator {
-  constructor(owner, id, position) {
+  constructor(owner, definition) {
+    const { id, position } = definition;
     this.owner = owner;
     this.id = id;
+    this.definition = definition;
     this.timer = 0;
     this.indicator = new PanelMenu.Button(0.5, `${id} 订阅额度`, true);
     this.indicator.can_focus = false;
@@ -134,7 +140,7 @@ class Indicator {
     });
     this.buildPanel();
     Main.panel.addToStatusArea(`${Me.uuid}-${id}`, this.indicator, position, 'center');
-    this.update({ id, title: id === 'codex' ? 'Codex' : 'Claude', accounts: [], message: '正在连接额度源…' });
+    this.update({ ...definition, accounts: [], message: '正在连接额度源…' });
   }
   cancelTimer() {
     if (this.timer) GLib.Source.remove(this.timer);
@@ -195,7 +201,7 @@ class Indicator {
     this.menu.addMenuItem(item);
     const header = new St.BoxLayout({ style_class: 'quota-header' });
     const titles = new St.BoxLayout({ vertical: true, x_expand: true });
-    titles.add_child(label(this.id === 'claude' ? 'Claude Code · pi' : 'Codex · pi 账号池', 'quota-title'));
+    titles.add_child(label(this.definition.panelTitle, 'quota-title'));
     this.syncText = label('等待首次查询');
     titles.add_child(this.syncText);
     header.add_child(titles);
@@ -227,17 +233,20 @@ class Indicator {
       vertical: true, style_class: `quota-account${selected ? ' quota-account-selected' : ''}`,
     });
     const info = new St.BoxLayout({ style_class: 'quota-account-heading' });
-    const status = !account.windows.length || account.windows.some(w => P.state(account, w) === 'stale')
-      ? 'stale' : account.blocked || P.peak(account) >= 90 ? 'danger' : P.peak(account) >= 70 ? 'warning' : 'healthy';
-    info.add_child(dot(status));
-    info.add_child(label(P.alias(account, this.id), 'quota-account-name'));
+    const status = P.availability(account);
+    info.add_child(dot(status.state));
+    info.add_child(label(P.alias(account, this.provider), 'quota-account-name'));
     if (account.plan) info.add_child(label(account.plan.toUpperCase(), 'quota-plan'));
+    const availability = label(status.label, 'quota-availability');
+    availability.set_style(`color: ${COLORS[status.state]};`);
+    info.add_child(availability);
     info.add_child(new St.Widget({ x_expand: true }));
-    const badge = P.accountBadge(account, this.id);
+    const badge = P.accountBadge(account, this.provider);
     if (badge) info.add_child(label(badge, 'quota-badge'));
     card.add_child(info);
     card.add_child(label(account.label));
-    if (account.notice) card.add_child(paragraph(account.notice, 'quota-notice'));
+    const notice = P.queryNotice(account);
+    if (notice) card.add_child(paragraph(notice, 'quota-notice'));
     if (account.blocked) card.add_child(paragraph('服务商报告限额中', 'quota-notice'));
     if (!account.windows.length) card.add_child(paragraph('— 暂无额度数据，不等于未使用。', 'quota-notice'));
     let row;
@@ -262,12 +271,15 @@ class Indicator {
     return card;
   }
   update(provider) {
-    this.provider = provider;
+    this.provider = provider = { ...this.definition, ...provider };
     const prefs = this.owner.prefs;
     const chip = P.chip(provider, prefs);
     const box = new St.BoxLayout({ style_class: 'quota-chip' });
     box.add_child(label(provider.title, 'quota-chip-name'));
     box.add_child(label(chip.alias, 'quota-alias'));
+    const availability = label(chip.availability.label, 'quota-availability');
+    availability.set_style(`color: ${COLORS[chip.availability.state]};`);
+    box.add_child(availability);
     for (const m of chip.metrics) {
       const group = new St.BoxLayout({ style_class: 'quota-metric-chip' });
       group.add_child(label(m.short, 'quota-short'));
@@ -282,7 +294,7 @@ class Indicator {
     if (prefs.showDots) for (const d of chip.dots) box.add_child(dot(d.state, d.selected));
     box.add_child(label('⌄'));
     this.source.set_child(box);
-    this.source.accessible_name = `${provider.title} ${chip.alias} ${chip.metrics.map(m => `${m.label} ${m.caption} ${m.percent}`).join('；')}`;
+    this.source.accessible_name = `${provider.title} ${chip.alias} ${chip.availability.label} ${chip.metrics.map(m => `${m.label} ${m.caption} ${m.percent}`).join('；')}`;
     this.accountsBox.destroy_all_children();
     for (const a of provider.accounts) this.accountsBox.add_child(this.accountCard(a, a.id === chip.shown?.id));
     this.notice.text = provider.message || '';
@@ -309,8 +321,8 @@ class Extension {
     this.settings = ExtensionUtils.getSettings();
     this.readPrefs();
     this.indicators = [];
-    this.indicators.push(new Indicator(this, 'claude', 1));
-    this.indicators.push(new Indicator(this, 'codex', 2));
+    for (const source of [...Sources].sort((a, b) => a.position - b.position))
+      this.indicators.push(new Indicator(this, source));
     this.settingsSignal = this.settings.connect('changed', () => {
       const old = this.prefs;
       this.readPrefs();

@@ -14,9 +14,9 @@ test('Topbar defaults to consumed quota and identifies recent, not a fictional a
   assert.equal(chip.alias, '#1');
   assert.equal(chip.metrics[0].percent, '36%');
   assert.equal(chip.metrics[0].caption, '已用');
-  assert.equal(P.accountBadge(provider.accounts[0], 'codex'), '最近使用');
+  assert.equal(P.accountBadge(provider.accounts[0], provider), '最近使用');
   assert.equal(chip.dots.length, 2);
-  assert.equal(chip.dots[1].state, 'danger');
+  assert.equal(chip.dots[1].state, 'available');
 });
 
 test('Best-account selection ignores unavailable, blocked and stale accounts', () => {
@@ -59,4 +59,90 @@ test('Recovery uses latest exhausted reset per account, then earliest account re
   provider.accounts[1].windows[0].usedPercent = 0;
   provider.accounts[1].windows[1].usedPercent = 0;
   assert.equal(P.recovery(provider, now), null);
+});
+
+test('Availability distinguishes usable quota from exhausted, blocked and unknown observations', () => {
+  const now = Date.now(), account = demoSnapshot(now).providers[0].accounts[0];
+  const check = (state, label) => {
+    assert.equal(P.availability(account, now).state, state);
+    assert.equal(P.availability(account, now).label, label);
+  };
+  account.windows[0].usedPercent = 99;
+  check('available', '可用');
+  account.windows[1].usedPercent = 100;
+  check('unavailable', '不可用');
+  account.windows[1].usedPercent = 64;
+  account.blocked = true;
+  check('unavailable', '不可用');
+  const reset = account.windows[0].resetsAt;
+  account.windows[0].resetsAt = now;
+  check('unknown', '未知');
+  account.windows[0].resetsAt = reset;
+  account.status = 'stale';
+  check('unknown', '未知');
+  account.status = 'live';
+  account.blocked = false;
+  account.observedAt = now - 300001;
+  check('unknown', '未知');
+  account.observedAt = now;
+  account.windows[0].resetsAt = now;
+  check('unknown', '未知');
+  account.windows = [];
+  check('unknown', '未知');
+  account.blocked = true;
+  check('unavailable', '不可用');
+});
+
+test('Codex and Claude five-hour resets use local wall-clock time; weekly windows stay relative', () => {
+  const now = new Date(2026, 9, 26, 23, 30).getTime();
+  for (const provider of demoSnapshot(now).providers) {
+    const account = provider.accounts[0], [fiveHour, weekly] = account.windows;
+    fiveHour.resetsAt = new Date(2026, 9, 27, 1, 5).getTime();
+    const metric = P.metric(account, fiveHour, P.defaults, now);
+    assert.equal(metric.reset, '01:05 重置');
+    assert.equal(metric.compactReset, '01:05重置');
+    assert.equal(P.chip(provider, P.defaults, now).reset, '01:05重置');
+    assert.equal(P.chip(provider, P.defaults, now).availability.label, '可用');
+    assert.equal(P.metric(account, weekly, P.defaults, now).reset, P.reset(weekly.resetsAt, now));
+    assert.equal(P.metric(account, weekly, P.defaults, now).compactReset, P.reset(weekly.resetsAt, now, true));
+    fiveHour.resetsAt = null;
+    assert.equal(P.metric(account, fiveHour, P.defaults, now).reset, '重置时间未知');
+    fiveHour.resetsAt = now;
+    assert.equal(P.metric(account, fiveHour, P.defaults, now).reset, '重置时间已过，待刷新');
+  }
+});
+
+test('Best mode reports all unavailable accounts in red, but empty or uncertain pools remain unknown', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0];
+  const prefs = { ...P.defaults, chipMode: 'best' };
+  for (const account of provider.accounts) account.windows[0].usedPercent = 100;
+  assert.equal(P.chip(provider, prefs, now).shown, null);
+  assert.equal(P.chip(provider, prefs, now).availability.state, 'unavailable');
+  provider.accounts[0].status = 'stale';
+  assert.equal(P.chip(provider, prefs, now).availability.state, 'unknown');
+  provider.accounts = [];
+  assert.equal(P.chip(provider, prefs, now).availability.state, 'unknown');
+});
+
+test('Another source uses its registered title, alias and badge without a provider-id branch', () => {
+  const now = Date.now();
+  const provider = {
+    ...demoSnapshot(now).providers[1], id: 'third', title: 'Third',
+    accountAlias: '第三方账号', accountBadge: '自定义标记',
+  };
+  assert.equal(P.chip(provider, P.defaults, now).alias, '第三方账号');
+  assert.equal(P.accountBadge(provider.accounts[0], provider), '自定义标记');
+});
+
+test('Retry notice distinguishes cooldown from due retry without changing stale observations', () => {
+  const now = new Date(2026, 9, 26, 10, 0).getTime();
+  const account = {
+    ...demoSnapshot(now).providers[1].accounts[0],
+    status: 'stale', notice: 'CLI 暂未返回额度。', retryAt: now + 300000,
+  };
+  assert.match(P.queryNotice(account, now), /最早 10:05 自动重试/);
+  assert.match(P.queryNotice(account, now + 300000), /等待下一轮自动重试/);
+  assert.equal(P.availability(account, now).state, 'unknown');
+  account.retryAt = null;
+  assert.equal(P.queryNotice(account, now), account.notice);
 });
