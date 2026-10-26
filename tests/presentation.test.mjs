@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { demoSnapshot } from '../ui/demo.mjs';
+
+const context = {};
+runInNewContext(readFileSync(new URL('../extension/presentation.js', import.meta.url), 'utf8'), context);
+const P = context.Presentation;
+
+test('Topbar defaults to consumed quota and identifies recent, not a fictional active session', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0];
+  const chip = P.chip(provider, P.defaults, now);
+  assert.equal(chip.alias, '#1');
+  assert.equal(chip.metrics[0].percent, '36%');
+  assert.equal(chip.metrics[0].caption, '已用');
+  assert.equal(P.accountBadge(provider.accounts[0], 'codex'), '最近使用');
+  assert.equal(chip.dots.length, 2);
+  assert.equal(chip.dots[1].state, 'danger');
+});
+
+test('Best-account selection ignores unavailable, blocked and stale accounts', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0];
+  const prefs = { ...P.defaults, chipMode: 'best' };
+  assert.equal(P.select(provider, prefs, now).id, 'demo-codex-1');
+  provider.accounts[0].blocked = true;
+  assert.equal(P.select(provider, prefs, now).id, 'demo-codex-2');
+  provider.accounts[1].status = 'stale';
+  assert.equal(P.select(provider, prefs, now), null);
+});
+
+test('Remaining display preserves risk colors and does not aggregate accounts', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0];
+  provider.accounts[0].lastUsed = false;
+  provider.accounts[1].lastUsed = true;
+  const chip = P.chip(provider, { ...P.defaults, displayMode: 'remaining' }, now);
+  assert.equal(chip.metrics[1].percent, '8%');
+  assert.equal(chip.metrics[1].state, 'danger');
+  assert.equal(chip.alias, '#2');
+});
+
+test('Unknown and reset-past values never imply unused quota', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0], a = provider.accounts[0];
+  a.windows[0].resetsAt = now - 1;
+  assert.equal(P.metric(a, a.windows[0], P.defaults, now).state, 'stale');
+  assert.match(P.metric(a, a.windows[0], P.defaults, now).caption, /上次/);
+  assert.match(P.reset(null, now), /未知/);
+  assert.match(P.reset(now - 1, now), /待刷新/);
+  a.windows = [];
+  assert.equal(P.chip(provider, P.defaults, now).metrics.length, 0);
+});
+
+test('Recovery uses latest exhausted reset per account, then earliest account recovery', () => {
+  const now = Date.now(), provider = demoSnapshot(now).providers[0];
+  for (const a of provider.accounts) for (const w of a.windows) w.usedPercent = 100;
+  assert.equal(P.recovery(provider, now), now + 20 * 3600000);
+  provider.accounts[1].windows[1].resetsAt = null;
+  assert.equal(P.recovery(provider, now), null);
+  provider.accounts[1].windows[0].usedPercent = 0;
+  provider.accounts[1].windows[1].usedPercent = 0;
+  assert.equal(P.recovery(provider, now), null);
+});

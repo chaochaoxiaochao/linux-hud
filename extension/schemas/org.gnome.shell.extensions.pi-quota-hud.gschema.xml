@@ -1,0 +1,12 @@
+<schemalist>
+  <schema id="org.gnome.shell.extensions.pi-quota-hud" path="/org/gnome/shell/extensions/pi-quota-hud/">
+    <key name="chip-mode" type="s"><default>'recent'</default><choices><choice value="recent"/><choice value="best"/></choices><summary>Displayed account</summary></key>
+    <key name="display-mode" type="s"><default>'used'</default><choices><choice value="used"/><choice value="remaining"/></choices><summary>Quota display</summary></key>
+    <key name="show-reset" type="b"><default>true</default><summary>Show reset countdown</summary></key>
+    <key name="show-dots" type="b"><default>true</default><summary>Show account status dots</summary></key>
+    <key name="hover" type="b"><default>true</default><summary>Open on hover</summary></key>
+    <key name="hover-delay" type="i"><default>120</default><range min="0" max="1000"/><summary>Hover delay in milliseconds</summary></key>
+    <key name="poll-seconds" type="i"><default>120</default><range min="60" max="3600"/><summary>Quota polling interval</summary></key>
+    <key name="notifications" type="b"><default>true</default><summary>Low quota notifications</summary></key>
+  </schema>
+</schemalist>

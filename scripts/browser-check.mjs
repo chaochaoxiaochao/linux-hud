@@ -1,0 +1,144 @@
+// Run with a skill-managed Chrome on :9222 and npm run preview on :4173.
+// Uses real CDP pointer/keyboard input. No credentials or live data are served.
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+
+const port = process.env.BROWSER_DEBUG_PORT || '9222';
+const target = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent('http://127.0.0.1:4173/?demo=1')}`,
+  { method: 'PUT' }).then(r => r.json());
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => { socket.addEventListener('open', resolve); socket.addEventListener('error', reject); });
+let serial = 0;
+const pending = new Map(), errors = [];
+socket.addEventListener('message', ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text);
+  const request = pending.get(m.id);
+  if (request) {
+    pending.delete(m.id);
+    clearTimeout(request.timer);
+    m.error ? request.reject(new Error(m.error.message)) : request.resolve(m.result);
+  }
+});
+function cdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++serial;
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 10000);
+    pending.set(id, { resolve, reject, timer });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.text);
+  return r.result.value;
+}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function waitFor(expression) {
+  for (let n = 0; n < 100; n++) {
+    if (await evaluate(expression)) return;
+    await sleep(50);
+  }
+  throw new Error(`Timed out: ${expression}`);
+}
+async function click(selector) {
+  const rect = await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'}); const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...rect });
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...rect });
+}
+async function screenshot(name) {
+  await sleep(150);
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile(`artifacts/${name}.png`, Buffer.from(data, 'base64'));
+}
+async function move(selector) {
+  const point = await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved', ...point});
+}
+async function key(key, code = key, windowsVirtualKeyCode = 0) {
+  await cdp('Input.dispatchKeyEvent', {type:'keyDown',key,code,windowsVirtualKeyCode});
+  await cdp('Input.dispatchKeyEvent', {type:'keyUp',key,code,windowsVirtualKeyCode});
+}
+try {
+  await mkdir('artifacts', { recursive: true });
+  await cdp('Runtime.enable');
+  await cdp('Page.enable');
+  await cdp('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await waitFor('document.querySelectorAll(".chip").length === 2');
+  assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), true);
+  await screenshot('chrome-topbar');
+  await move('#chip-codex');
+  await waitFor('document.querySelector("#chip-codex").getAttribute("aria-expanded")==="true"');
+  assert.equal(await evaluate('document.querySelectorAll(".account").length'), 2);
+  assert.equal(await evaluate('document.querySelectorAll("[role=progressbar]").length'), 4);
+  assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示已用/);
+  await move('#panel');
+  await sleep(350);
+  assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
+  await screenshot('chrome-codex');
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
+  await waitFor('document.querySelector("#dropdown").hidden');
+  await click('#chip-claude');
+  assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
+  await sleep(400);
+  assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
+  await screenshot('chrome-claude');
+  await move('#chip-codex');
+  await waitFor('document.querySelector("#chip-codex").getAttribute("aria-expanded")==="true"');
+  assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'false');
+  await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
+  await waitFor('document.querySelector("#chip-claude").getAttribute("aria-expanded")==="true"');
+  assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
+  await screenshot('chrome-pin-restored');
+  await move('#chip-codex');
+  await waitFor('document.querySelector("#chip-codex").getAttribute("aria-expanded")==="true"');
+  await key('Escape','Escape',27);
+  await sleep(800);
+  assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), true);
+  assert.equal(await evaluate('document.activeElement.id'), 'chip-codex');
+  // Re-enter the keyboard flow from the first chip.
+  await evaluate('document.querySelector("#chip-claude").focus()');
+  await key('Escape','Escape',27);
+  await key('Tab','Tab',9);
+  await waitFor('document.querySelector("#chip-codex").getAttribute("aria-expanded")==="true"');
+  assert.equal(await evaluate('document.activeElement.id'), 'chip-codex');
+  await key('Enter','Enter',13);
+  assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
+  await click('#refresh');
+  assert.equal(await evaluate('document.querySelector("#refresh").disabled'), true);
+  await waitFor('!document.querySelector("#sync").textContent.includes("正在刷新")');
+  await click('#settings-open');
+  assert.equal(await evaluate('document.querySelector("#settings").open'), true);
+  assert.equal(await evaluate('document.querySelectorAll(".readonly-row").length'), 3);
+  await screenshot('chrome-settings');
+  await click('#show-dots');
+  assert.equal(await evaluate('document.querySelectorAll(".dots").length'), 0);
+  await click('#display-mode');
+  await key('ArrowDown','ArrowDown',40);
+  await key('Enter','Enter',13);
+  assert.equal(await evaluate('document.querySelector("#display-mode").value'), 'remaining');
+  await click('#settings-close');
+  await click('#chip-codex');
+  assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示剩余/);
+  await evaluate(`(async()=>{const {demoSnapshot}=await import('./demo.mjs');const s=demoSnapshot();
+    s.providers[0].accounts[0].label='<img src=x onerror=alert(1)>';
+    s.providers[0].accounts[0].status='stale';
+    s.providers[0].accounts[0].notice='网络不可用；这是上次观测。';
+    s.providers[0].accounts[1].windows=[];s.providers[0].accounts[1].status='unavailable';
+    window.hud.receive(s)})()`);
+  assert.equal(await evaluate('document.querySelector(".account-email img")'), null);
+  assert.match(await evaluate('document.querySelector("#accounts").textContent'), /上次剩余/);
+  assert.match(await evaluate('document.querySelector("#accounts").textContent'), /不等于未使用/);
+  await screenshot('chrome-unavailable');
+  await cdp('Emulation.setDeviceMetricsOverride', {width:375,height:850,deviceScaleFactor:1,mobile:false});
+  await sleep(200);
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+  assert.ok(await evaluate('document.querySelector("#panel").getBoundingClientRect().right <= innerWidth'));
+  await screenshot('chrome-narrow');
+  assert.deepEqual(errors, []);
+  console.log('Chrome CDP: hover/leave, hover bridge, cross-provider pin restoration, Escape/Tab/Enter, refresh, settings, display units, stale/unknown, escaping, narrow viewport: PASS');
+} finally {
+  socket.close();
+  await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`);
+}

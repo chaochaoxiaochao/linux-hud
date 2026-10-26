@@ -1,0 +1,30 @@
+.quota-chip { spacing: 7px; padding: 0 7px; font-size: 14px; }
+.quota-chip-name { font-weight: bold; color: #f0f0f0; }
+.quota-alias, .quota-short, .quota-reset, .quota-muted { color: #a8a8a8; }
+.quota-alias, .quota-short, .quota-reset { font-size: 13px; }
+.quota-metric-chip { spacing: 4px; }
+.quota-number { font-family: monospace; font-size: 14px; font-weight: bold; }
+.quota-dot { border-radius: 5px; width: 5px; height: 5px; margin: 0 2px; }
+.quota-dot-selected { border: 1px solid #eeeeee; width: 7px; height: 7px; }
+.quota-panel .popup-menu-content { background-color: #1e1e1e; border: 1px solid #333333; border-radius: 14px; padding: 14px; box-shadow: 0 18px 48px rgba(0,0,0,0.4); }
+.quota-panel { -arrow-rise: 10px; -arrow-background-color: #1e1e1e; -arrow-border-color: #333333; }
+.quota-container { width: 520px; spacing: 12px; color: #f0f0f0; }
+.quota-header { spacing: 8px; }
+.quota-title { font-size: 18px; font-weight: bold; }
+.quota-muted { font-size: 14px; }
+.quota-control { background-color: #2d2d2d; border-radius: 8px; padding: 7px 9px; font-size: 14px; color: #f0f0f0; }
+.quota-control:hover, .quota-control:focus { background-color: #3a3a3a; }
+.quota-control:insensitive { color: #777777; }
+.quota-control.pinned { background-color: #9db8ff; color: #141414; }
+.quota-accounts { spacing: 6px; }
+.quota-account { spacing: 12px; padding: 16px; border-radius: 10px; border: 1px solid #2e2e2e; }
+.quota-account-selected { background-color: #2a2a2a; border-color: #3d3d3d; }
+.quota-account-heading { spacing: 7px; }
+.quota-account-name { font-size: 16px; font-weight: bold; }
+.quota-plan { font-size: 12px; border: 1px solid #444444; border-radius: 4px; padding: 1px 4px; color: #c8c8c8; }
+.quota-badge { font-size: 14px; color: #9db8ff; background-color: rgba(157,184,255,0.14); border-radius: 15px; padding: 4px 9px; }
+.quota-windows { spacing: 14px; }
+.quota-window { spacing: 5px; }
+.quota-window-value { font-family: monospace; font-size: 18px; font-weight: bold; }
+.quota-notice { font-size: 14px; color: #f5c046; }
+.quota-footer { spacing: 10px; padding-top: 4px; }

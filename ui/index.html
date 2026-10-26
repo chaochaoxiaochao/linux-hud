@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Quota HUD · 顶栏预览</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./presentation.js"></script>
+  <script src="./menuState.js"></script>
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <span class="workspace" aria-hidden="true">● · ·</span>
+    <div class="center">
+      <time id="clock"></time><span class="divider"></span>
+      <nav id="chips" aria-label="订阅额度 HUD">
+        <div id="chip-buttons"></div>
+        <div id="dropdown" hidden>
+          <section id="panel" aria-label="账户额度">
+            <div class="panel-heading">
+              <div class="panel-title"><h1 id="provider-title"></h1><p id="sync"></p></div>
+              <button id="pin" class="icon-button" aria-label="固定下拉" aria-pressed="false">⌖</button>
+              <button id="refresh" class="icon-button" aria-label="立即刷新">↻</button>
+            </div>
+            <p id="notice" class="notice" hidden></p>
+            <div id="accounts" aria-live="polite"></div>
+            <footer><span>悬停打开 · 点击芯片或图钉固定 · Esc 关闭</span><button id="settings-open">设置</button></footer>
+            <p class="readonly">只读监控 · 账号管理继续使用 pi / Claude Code</p>
+          </section>
+        </div>
+      </nav>
+    </div>
+    <span class="system" aria-hidden="true">◉　▰</span>
+  </header>
+  <div class="demo-note"><strong>QUOTA HUD</strong><span>浏览器交互预览 · 全部为演示数据</span><span>实际运行于 GNOME 顶栏，不绘制桌面背景</span></div>
+  <dialog id="settings">
+    <div class="settings-heading"><h2>Quota HUD 设置</h2><button id="settings-close" aria-label="关闭设置">×</button></div>
+    <p class="settings-help">只修改显示偏好，不修改登录。浏览器预览中的设置不保存。</p>
+    <section id="readonly-accounts"></section>
+    <div class="settings-grid">
+      <fieldset><legend>芯片</legend>
+        <label>显示账号<select id="chip-mode"><option value="recent">最近使用 / 首选</option><option value="best">最空闲的可用账号</option></select></label>
+        <label>额度口径<select id="display-mode"><option value="used">已用额度（设计稿）</option><option value="remaining">剩余额度</option></select></label>
+        <label class="check"><input type="checkbox" id="show-reset" checked>显示重置倒计时</label>
+        <label class="check"><input type="checkbox" id="show-dots" checked>显示各账号状态圆点</label>
+      </fieldset>
+      <fieldset><legend>下拉与刷新</legend>
+        <label class="check"><input type="checkbox" id="hover" checked>悬停打开</label>
+        <label>悬停延迟<select id="hover-delay"><option value="0">0 ms</option><option value="120" selected>120 ms</option><option value="300">300 ms</option></select></label>
+        <label>刷新间隔<select id="poll-seconds"><option value="60">1 分钟</option><option value="120" selected>2 分钟</option><option value="300">5 分钟</option></select></label>
+        <label class="check"><input type="checkbox" id="notifications" checked>已用 90% 时提醒</label>
+      </fieldset>
+    </div>
+    <p class="settings-help">Codex「最近使用」不是当前 pi 会话的实时状态。Claude 显示实际登录账户，不模拟多账号。</p>
+  </dialog>
+</body>
+</html>
