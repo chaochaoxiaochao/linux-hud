@@ -40,6 +40,45 @@ export function parseAgyStatus(output) {
   return { active, accounts, windows };
 }
 
+export function parseAgyUsage(output, expected) {
+  if (typeof output !== 'string' || output.length > 128 * 1024) throw new Error('invalid_usage');
+  const payload = JSON.parse(output);
+  const groups = payload?.command?.data?.groups;
+  if (payload?.status !== 'SUCCESS' || payload?.command?.name !== 'usage' ||
+      !Array.isArray(groups) || !groups.length || !Array.isArray(expected))
+    throw new Error('invalid_usage');
+  const windows = [];
+  for (const group of groups) {
+    if (typeof group?.name !== 'string' || group.name.length < 1 || group.name.length > 80 ||
+        /[\u0000-\u001f\u007f-\u009f]/.test(group.name) || !Array.isArray(group.buckets))
+      throw new Error('invalid_usage');
+    for (const bucket of group.buckets) {
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(bucket?.id) ||
+          typeof bucket.name !== 'string' || bucket.name.length < 1 || bucket.name.length > 100 ||
+          /[\u0000-\u001f\u007f-\u009f]/.test(bucket.name) ||
+          !Number.isFinite(bucket.remaining_fraction) ||
+          bucket.remaining_fraction < 0 || bucket.remaining_fraction > 1) throw new Error('invalid_usage');
+      const label = `${group.name} / ${bucket.name}`.replace(/ Remaining$/, '');
+      const usedPercent = (1 - bucket.remaining_fraction) * 100;
+      let resetsAt = null;
+      if (bucket.reset_time !== undefined) {
+        if (typeof bucket.reset_time !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(bucket.reset_time))
+          throw new Error('invalid_usage');
+        resetsAt = Date.parse(bucket.reset_time);
+        if (!Number.isFinite(resetsAt)) throw new Error('invalid_usage');
+      }
+      windows.push({
+        id: accountKey('agy-window', group.name, bucket.id), label, usedPercent, resetsAt,
+      });
+    }
+  }
+  if (windows.length !== expected.length || windows.some((window, index) =>
+    window.label !== expected[index].label || Math.abs(window.usedPercent - expected[index].usedPercent) > 0.51))
+    throw new Error('usage_mismatch');
+  return windows;
+}
+
 export function runAgy(command, args, { signal, timeoutMs = 20_000 } = {}) {
   return new Promise((resolve, reject) => {
     execFile(command, args, {
@@ -56,6 +95,7 @@ export function createAgyReader({
   env = process.env, now = Date.now, run = runAgy,
   command = join(env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
     'npm/node_modules/@maxiaochao/pi-agy-account-pool/bin/agy-pool'),
+  usageCommand = env.PI_AGY_COMMAND || 'agy',
 } = {}) {
   const cached = new Map();
   return async function readAgy(signal) {
@@ -68,9 +108,16 @@ export function createAgyReader({
       return provider('agy', [], '无法读取 AGY 账号池。请在 pi 中运行 /agy_pool status。');
     }
 
-    if (status.windows.length) cached.set(status.active, {
-      observedAt: now(), windows: status.windows,
-    });
+    if (status.windows.length) {
+      try {
+        status.windows = parseAgyUsage(
+          await run(usageCommand, ['usage', '--json'], { signal }), status.windows);
+      } catch {
+        if (signal?.aborted) throw signal.reason ?? new Error('cancelled');
+        // The pool status remains valid quota. Only reset times stay unknown.
+      }
+      cached.set(status.active, { observedAt: now(), windows: status.windows });
+    }
     const members = new Set(status.accounts);
     for (const email of cached.keys()) if (!members.has(email)) cached.delete(email);
     const accounts = status.accounts.map((email, index) => {
