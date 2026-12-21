@@ -2,3 +2,4 @@ node_modules/
 .tmp/
 artifacts/
 __pycache__/
+.worktrees/
