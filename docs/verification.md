@@ -1,5 +1,34 @@
 # 验证记录 · 2026-10-23
 
+## Cage + AGY 合并、统一顶栏与北京时间 · 2026-12-21
+
+- 先将 Cage Claude `/usage` 实现提交为 `a4601fb`，再把 AGY 分支合并到 `master`（`e4b8013`）；
+  冲突保留 Cage 的 PTY 读取与 AGY 第三来源。统一显示提交为 `b413551`。
+  主工作区原有的 `.gitignore` 修改和 `winter-malatang.html` 未纳入这些提交。
+- 三个来源的顶栏统一为来源、账号、可用性、最多两个短窗口、百分比和重置时刻。
+  AGY 的 `Gemini Models / Weekly Limit` / `Five Hour Limit` 在顶栏显示为
+  `Gemini 周` / `Gemini 5h`，下拉和无障碍名称保留完整服务商窗口名。
+- 所有来源提供的重置时间戳统一按北京时间 UTC+8 显示：北京时间当天只显示 `HH:mm`，
+  跨天显示 `MM-DD HH:mm`；下拉明确标注“北京时间”。AGY 未返回重置时间时仍显示未知，不编造值。
+- 合并后 `npm test`：**64 通过、0 失败、0 跳过**。修改文件语法、Python 编译、schema strict
+  dry-run 与 `git diff --check` 通过。Chrome 使用隔离 headless profile / CDP **18745**，完整指针、
+  键盘、设置、错误状态、窄视口和额外来源回归通过；宽屏截图为
+  `artifacts/chrome-agy-compact.png`。自建浏览器和预览进程已停止。
+- 从 `master` 安装前备份完整安装树、实际 unit、显式偏好和源码哈希到
+  `~/.local/state/pi-quota-hud/backups/merged-cage-agy-20261221T124616Z/`（0700）。
+  `npm run install:gnome` 后，Cage/AGY 读取器、共享展示逻辑、注册表和 metadata 与源码一致，
+  没有复制 `__pycache__`；unit 通过 `systemd-analyze --user verify`，服务 active/enabled，
+  MainPID **1410164**，运行目录 0700、socket 0600，显式偏好与部署前一致。
+- 正式 socket 的脱敏快照同时返回：Codex Plus live（2 窗口）、Cage Claude Pro live（2 窗口）、
+  AGY 2 个账户且当前账户 live（4 窗口）。没有切换或修改任何登录。
+- 隔离 GNOME 42 / Xephyr `:99` 在 `ensure_isolated_session()` 通过后执行真实输入；最终完整回归通过：
+  真实 Cage/Codex/AGY、AGY 视觉短标签、北京时间、悬停/离开、Tab/Enter、跨来源图钉恢复、Esc、
+  刷新、设置、停用/启用及后台独立采集。截图为 `artifacts/native-agy-compact.png`。
+  首次尝试因使用 `:98` 被安全护栏在输入前拒绝；第二次把按钮无障碍完整名称误当视觉短标签；
+  第三次遇到既有悬停时序波动。未放宽护栏或删除交互断言，修正测试层次后完整重跑通过。
+- 正式安装文件和后台已更新，扩展 ENABLED 且错误为空；主桌面仍需手动 Shell 重载才能可靠载入
+  新 `presentation.js`。本轮未代替用户重载 Shell，也未修改输入法、全局字体、缩放或认证。
+
 ## Claude 切换为 Cage `/usage` 终端读取 · 2026-12-15
 
 - Claude 额度来源从 `pi-claude-code` 的 `get_usage` 控制请求切换为 `src/claude-terminal.py` + `src/claude.mjs`：

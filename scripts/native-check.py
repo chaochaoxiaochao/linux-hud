@@ -171,6 +171,16 @@ wait(lambda: sum(bool(beijing_reset.fullmatch(a.name)) for a in actors() if a.ge
 screenshot("native-claude")
 move(30, 500)
 wait(lambda: not find(CLAUDE_TITLE, role="label"), "leave closes unpinned panel")
+agy = wait(lambda: find("AGY ", prefix=True, role="push button"), "AGY chip")
+wait(lambda: find("Gemini 周", role="label") and find("Gemini 5h", role="label"),
+     "AGY compact visual topbar windows")
+assert "Weekly Limit" in agy.name and "Five Hour Limit" in agy.name  # Full accessible semantics remain.
+pointer(agy)
+wait(lambda: find("Antigravity · pi 账号池", role="label"), "hover opens AGY panel")
+wait(lambda: find("#2 · ", prefix=True, role="label"), "real AGY active account")
+screenshot("native-agy-compact")
+move(30, 500)
+wait(lambda: not find("Antigravity · pi 账号池", role="label"), "leave closes AGY panel")
 # Keyboard focus moves into the modal menu on open. Enter must still pin it.
 chord("Control_L", "Alt_L", "Tab")
 time.sleep(.3)
@@ -226,8 +236,8 @@ wait(lambda: find("最近使用", role="label"), "real pool accounts arrive", se
 wait(lambda: any(f" {state} " in find("Codex ", prefix=True, role="push button").name
                  for state in ("可用", "不可用", "未知")),
      "Codex availability label")
-wait(lambda: any(re.fullmatch(r"(?:上次)?已用 · \d{2}:\d{2} 重置", a.name) for a in actors() if a.getRoleName() == "label"),
-     "Codex five-hour wall-clock reset")
+wait(lambda: any(beijing_reset.fullmatch(a.name) for a in actors() if a.getRoleName() == "label"),
+     "Codex reset timestamp uses Beijing time")
 screenshot("native-codex")
 key("Escape")
 wait(lambda: not find("Codex · pi 账号池", role="label"), "Escape closes pinned panel")
