@@ -8,8 +8,8 @@
 - 三个来源的顶栏统一为来源、账号、可用性、最多两个短窗口、百分比和重置时刻。
   AGY 的 `Gemini Models / Weekly Limit` / `Five Hour Limit` 在顶栏显示为
   `Gemini 周` / `Gemini 5h`，下拉和无障碍名称保留完整服务商窗口名。
-- 所有来源提供的重置时间戳统一按北京时间 UTC+8 显示：北京时间当天只显示 `HH:mm`，
-  跨天显示 `MM-DD HH:mm`；下拉明确标注“北京时间”。AGY 未返回重置时间时仍显示未知，不编造值。
+- 所有来源提供的重置时间戳统一按北京时间 UTC+8 的 `MM-DD HH:mm` 显示；下拉明确标注
+  “北京时间”。AGY 未返回重置时间时仍显示未知，不编造值。
 - 合并后 `npm test`：**64 通过、0 失败、0 跳过**。修改文件语法、Python 编译、schema strict
   dry-run 与 `git diff --check` 通过。Chrome 使用隔离 headless profile / CDP **18745**，完整指针、
   键盘、设置、错误状态、窄视口和额外来源回归通过；宽屏截图为

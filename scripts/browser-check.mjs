@@ -79,8 +79,8 @@ try {
   assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示已用/);
   assert.equal(await evaluate('document.querySelector("#chip-codex .availability").textContent'), '可用');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(115, 216, 155)');
-  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · (?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
-  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /(?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}-\d{2} \d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /\d{2}-\d{2} \d{2}:\d{2} 重置（北京时间）/);
   await move('#panel');
   await sleep(350);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
@@ -90,8 +90,8 @@ try {
   await click('#chip-claude');
   assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
   assert.equal(await evaluate('document.querySelector("#chip-claude .availability").textContent'), '可用');
-  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · (?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
-  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /(?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}-\d{2} \d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /\d{2}-\d{2} \d{2}:\d{2} 重置（北京时间）/);
   await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
   await sleep(400);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);

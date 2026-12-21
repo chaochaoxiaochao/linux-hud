@@ -51,11 +51,9 @@ var Presentation = (() => {
   function reset(time, now = Date.now(), compact = false) {
     if (time === null || !Number.isFinite(time)) return compact ? '—' : '重置时间未知';
     if (time <= now) return compact ? '待刷新' : '重置时间已过，待刷新';
-    const date = beijingParts(time), today = beijingParts(now);
+    const date = beijingParts(time);
     const pad = value => String(value).padStart(2, '0');
-    const clock = `${pad(date.hour)}:${pad(date.minute)}`;
-    const value = date.month === today.month && date.day === today.day
-      ? clock : `${pad(date.month)}-${pad(date.day)} ${clock}`;
+    const value = `${pad(date.month)}-${pad(date.day)} ${pad(date.hour)}:${pad(date.minute)}`;
     return `${value}${compact ? '' : ' '}重置${compact ? '' : '（北京时间）'}`;
   }
   function shortWindow(label) {

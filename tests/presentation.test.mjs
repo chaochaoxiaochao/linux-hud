@@ -93,7 +93,7 @@ test('Availability distinguishes usable quota from exhausted, blocked and unknow
   check('unavailable', '不可用');
 });
 
-test('All reset timestamps use Beijing time with a date when the reset is on another day', () => {
+test('All reset timestamps always include the Beijing date and time', () => {
   const now = Date.UTC(2026, 11, 21, 0, 0);
   const providers = demoSnapshot(now).providers.filter(provider => ['codex', 'claude'].includes(provider.id));
   assert.deepEqual(providers.map(provider => provider.id), ['codex', 'claude']);
@@ -102,9 +102,9 @@ test('All reset timestamps use Beijing time with a date when the reset is on ano
     fiveHour.resetsAt = Date.UTC(2026, 11, 21, 8, 5);
     weekly.resetsAt = Date.UTC(2026, 11, 25, 1, 30);
     const metric = P.metric(account, fiveHour, P.defaults, now);
-    assert.equal(metric.reset, '16:05 重置（北京时间）');
-    assert.equal(metric.compactReset, '16:05重置');
-    assert.equal(P.chip(provider, P.defaults, now).reset, '16:05重置');
+    assert.equal(metric.reset, '12-21 16:05 重置（北京时间）');
+    assert.equal(metric.compactReset, '12-21 16:05重置');
+    assert.equal(P.chip(provider, P.defaults, now).reset, '12-21 16:05重置');
     assert.equal(P.chip(provider, P.defaults, now).availability.label, '可用');
     assert.equal(P.metric(account, weekly, P.defaults, now).reset, '12-25 09:30 重置（北京时间）');
     assert.equal(P.metric(account, weekly, P.defaults, now).compactReset, '12-25 09:30重置');
