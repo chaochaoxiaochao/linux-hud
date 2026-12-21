@@ -1,7 +1,7 @@
 # 新增额度来源：一个读取模块，一条注册
 
 当前已实现统一来源接口，不需要给每个面板启动一个进程。
-Claude、Codex 是该接口的两个实现。
+Claude、Codex、AGY 是该接口的三个实现。
 
 ```text
 extension/sources.json
@@ -129,8 +129,8 @@ npm test
 node --check src/<来源>.mjs
 ```
 
-`tests/sources.test.mjs` 用第三来源验证正常额度展示、失败隔离和取消。
-`tests/installation.test.mjs` 在临时安装树添加真实第三模块及登记，验证实际加载。
+`tests/sources.test.mjs` 用额外来源验证正常额度展示、失败隔离和取消。
+`tests/installation.test.mjs` 在临时安装树添加真实额外模块及登记，验证实际加载。
 这些检查不访问真实凭据，也不产生模型调用。
 真实来源仍需专门验证授权来源、身份、单位、窗口和失败行为。
 

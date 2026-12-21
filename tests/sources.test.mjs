@@ -13,7 +13,7 @@ const extra = {
 };
 
 test('One registered source supplies backend, panel and account-management metadata', () => {
-  assert.deepEqual(SOURCES.map(s => s.id), ['codex', 'claude']);
+  assert.deepEqual(SOURCES.map(s => s.id), ['codex', 'claude', 'agy']);
   for (const source of SOURCES) {
     const p = provider(source.id);
     assert.equal(p.title, source.title);
@@ -25,7 +25,7 @@ test('One registered source supplies backend, panel and account-management metad
   assert.throws(() => provider('unregistered'), /source/i);
 });
 
-test('A third source registers without adding provider branches to the monitor', async () => {
+test('An additional source registers without adding provider branches to the monitor', async () => {
   const definitions = [...SOURCES, extra], loaded = [], optionsSeen = [];
   const env = { PI_CODING_AGENT_DIR: '/synthetic' };
   const readers = await createReaders({ definitions, env, load: async path => {
@@ -39,7 +39,7 @@ test('A third source registers without adding provider branches to the monitor',
       };
     } };
   } });
-  assert.equal(loaded.length, 3);
+  assert.equal(loaded.length, definitions.length);
   assert.ok(optionsSeen.every(o => o.env === env));
   let snapshot;
   const monitor = createMonitor(readers, value => { snapshot = value; });

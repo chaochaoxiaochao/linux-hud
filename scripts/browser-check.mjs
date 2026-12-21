@@ -64,9 +64,14 @@ try {
   await cdp('Runtime.enable');
   await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await waitFor('document.querySelectorAll(".chip").length === 2');
+  await waitFor('document.querySelectorAll(".chip").length === 3');
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), true);
   await screenshot('chrome-topbar');
+  await click('#chip-agy');
+  assert.equal(await evaluate('document.querySelector("#provider-title").textContent'), 'Antigravity · pi 账号池');
+  assert.equal(await evaluate('document.querySelector("#chip-agy .availability").textContent'), '未知');
+  assert.match(await evaluate('document.querySelector("#sync").textContent'), /0 个账号/);
+  await key('Escape','Escape',27);
   await move('#chip-codex');
   await waitFor('document.querySelector("#chip-codex").getAttribute("aria-expanded")==="true"');
   assert.equal(await evaluate('document.querySelectorAll(".account").length'), 2);
@@ -185,14 +190,14 @@ try {
   });
   await cdp('Fetch.enable', {patterns:[{urlPattern:'*/sources.mjs',requestStage:'Request'}]});
   await cdp('Page.reload', {ignoreCache:true});
-  await waitFor('document.querySelectorAll(".chip").length === 3');
+  await waitFor('document.querySelectorAll(".chip").length === 4');
   await click('#chip-test-source');
   assert.equal(await evaluate('document.querySelector("#provider-title").textContent'), '测试来源 · 合成注册');
   assert.equal(await evaluate('document.querySelector("#chip-test-source .availability").textContent'), '未知');
   assert.match(await evaluate('document.querySelector("#sync").textContent'), /0 个账号/);
   await screenshot('chrome-third-source');
   assert.deepEqual(errors, []);
-  console.log('Chrome CDP: interaction regression, retry notice, and third registered source without UI branches: PASS');
+  console.log('Chrome CDP: interaction regression, AGY panel, retry notice, and additional source without UI branches: PASS');
 } finally {
   socket.close();
   await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`);
