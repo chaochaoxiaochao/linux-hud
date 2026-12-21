@@ -41,19 +41,33 @@ var Presentation = (() => {
     return provider.accounts.find(a => a.lastUsed) ||
       provider.accounts.find(a => a.preferred) || provider.accounts[0] || null;
   }
-  function reset(time, now = Date.now(), compact = false, absolute = false) {
+  function beijingParts(time) {
+    const date = new Date(time + 8 * 3600000);
+    return {
+      month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+      hour: date.getUTCHours(), minute: date.getUTCMinutes(),
+    };
+  }
+  function reset(time, now = Date.now(), compact = false) {
     if (time === null || !Number.isFinite(time)) return compact ? '—' : '重置时间未知';
     if (time <= now) return compact ? '待刷新' : '重置时间已过，待刷新';
-    if (absolute) {
-      const date = new Date(time);
-      const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-      return `${clock}${compact ? '' : ' '}重置`;
-    }
-    const mins = Math.max(1, Math.ceil((time - now) / 60000));
-    const hours = Math.floor(mins / 60), days = Math.floor(hours / 24);
-    const clock = `${hours}:${String(mins % 60).padStart(2, '0')}`;
-    if (compact) return days ? `${days}天${hours % 24}h` : clock;
-    return days ? `${days} 天 ${hours % 24} 小时后重置` : `${clock} 后重置`;
+    const date = beijingParts(time), today = beijingParts(now);
+    const pad = value => String(value).padStart(2, '0');
+    const clock = `${pad(date.hour)}:${pad(date.minute)}`;
+    const value = date.month === today.month && date.day === today.day
+      ? clock : `${pad(date.month)}-${pad(date.day)} ${clock}`;
+    return `${value}${compact ? '' : ' '}重置${compact ? '' : '（北京时间）'}`;
+  }
+  function shortWindow(label) {
+    if (label.startsWith('5 小时')) return '5h';
+    if (label.startsWith('7 天')) return '周';
+    const parts = label.split(/\s*\/\s*/);
+    if (parts.length !== 2) return label;
+    const period = /^Weekly Limit$/i.test(parts[1]) ? '周'
+      : /^Five Hour Limit$/i.test(parts[1]) ? '5h' : '';
+    if (!period) return label;
+    const scope = parts[0].replace(/\s+models?$/i, '').replace(/\s+and\s+/ig, '/');
+    return `${scope} ${period}`;
   }
   function metric(account, window, prefs = defaults, now = Date.now()) {
     const status = state(account, window, now);
@@ -61,10 +75,10 @@ var Presentation = (() => {
     const direction = prefs.displayMode === 'remaining' ? '剩余' : '已用';
     return {
       id: window.id, label: window.label, value, percent: `${Math.round(value)}%`,
-      short: window.label.startsWith('5 小时') ? '5h' : window.label.startsWith('7 天') ? '周' : window.label,
+      short: shortWindow(window.label),
       state: status, caption: `${status === 'stale' ? '上次' : ''}${direction}`,
-      reset: reset(window.resetsAt, now, false, window.label === '5 小时'),
-      compactReset: reset(window.resetsAt, now, true, window.label === '5 小时'),
+      reset: reset(window.resetsAt, now),
+      compactReset: reset(window.resetsAt, now, true),
     };
   }
   // Each blocked account recovers only after every known exhausted window has

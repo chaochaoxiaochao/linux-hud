@@ -79,8 +79,8 @@ try {
   assert.match(await evaluate('document.querySelector("#sync").textContent'), /显示已用/);
   assert.equal(await evaluate('document.querySelector("#chip-codex .availability").textContent'), '可用');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(115, 216, 155)');
-  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}:\d{2} 重置/);
-  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /后重置/);
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · (?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /(?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
   await move('#panel');
   await sleep(350);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
@@ -90,8 +90,8 @@ try {
   await click('#chip-claude');
   assert.equal(await evaluate('document.querySelector("#pin").getAttribute("aria-pressed")'), 'true');
   assert.equal(await evaluate('document.querySelector("#chip-claude .availability").textContent'), '可用');
-  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · \d{2}:\d{2} 重置/);
-  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /后重置/);
+  assert.match(await evaluate('document.querySelector(".quota .reset").textContent'), /已用 · (?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
+  assert.match(await evaluate('document.querySelectorAll(".quota .reset")[1].textContent'), /(?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）/);
   await cdp('Input.dispatchMouseEvent', {type:'mouseMoved',x:20,y:800});
   await sleep(400);
   assert.equal(await evaluate('document.querySelector("#dropdown").hidden'), false);
@@ -156,6 +156,17 @@ try {
   assert.equal(await evaluate('document.querySelector("#accounts .availability").textContent'), '未知');
   assert.equal(await evaluate('getComputedStyle(document.querySelector("#accounts .availability")).color'), 'rgb(150, 150, 150)');
   await screenshot('chrome-unavailable');
+  await evaluate(`(async()=>{const {demoSnapshot}=await import('./demo.mjs');const s=demoSnapshot();
+    const p=s.providers.find(p=>p.id==='agy');p.accounts=[{
+      id:'demo-agy',label:'#1 · ag•••@example.com',plan:'',lastUsed:true,status:'live',notice:'',
+      observedAt:Date.now(),blocked:false,windows:[
+        {id:'gemini-week',label:'Gemini Models / Weekly Limit',usedPercent:12,resetsAt:null},
+        {id:'gemini-five',label:'Gemini Models / Five Hour Limit',usedPercent:34,resetsAt:null},
+      ]}];window.hud.receive(s)})()`);
+  const agyText = await evaluate('document.querySelector("#chip-agy").textContent');
+  assert.match(agyText, /Gemini 周.*\d+%.*Gemini 5h.*\d+%/);
+  assert.doesNotMatch(agyText, /Weekly Limit|Five Hour Limit/);
+  await screenshot('chrome-agy-compact');
   await cdp('Emulation.setDeviceMetricsOverride', {width:375,height:850,deviceScaleFactor:1,mobile:false});
   await sleep(200);
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));

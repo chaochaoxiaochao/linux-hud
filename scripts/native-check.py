@@ -165,10 +165,9 @@ wait(lambda: any(f" {state} " in find("Claude ", prefix=True, role="push button"
 if " 未知 " in find("Claude ", prefix=True, role="push button").name:
     assert quota_failure_notice()
     assert "上次已用" in find("Claude ", prefix=True, role="push button").name
-wait(lambda: any(re.fullmatch(r"(?:上次)?已用 · \d{2}:\d{2} 重置", a.name) for a in actors() if a.getRoleName() == "label"),
-     "Claude five-hour wall-clock reset")
-wait(lambda: any("后重置" in a.name for a in actors() if a.getRoleName() == "label"),
-     "Claude weekly relative reset")
+beijing_reset = re.compile(r"(?:上次)?已用 · (?:\d{2}-\d{2} )?\d{2}:\d{2} 重置（北京时间）")
+wait(lambda: sum(bool(beijing_reset.fullmatch(a.name)) for a in actors() if a.getRoleName() == "label") >= 2,
+     "Claude reset timestamps use Beijing time")
 screenshot("native-claude")
 move(30, 500)
 wait(lambda: not find(CLAUDE_TITLE, role="label"), "leave closes unpinned panel")

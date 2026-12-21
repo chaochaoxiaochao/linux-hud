@@ -93,25 +93,42 @@ test('Availability distinguishes usable quota from exhausted, blocked and unknow
   check('unavailable', '不可用');
 });
 
-test('Codex and Claude five-hour resets use local wall-clock time; weekly windows stay relative', () => {
-  const now = new Date(2026, 9, 26, 23, 30).getTime();
+test('All reset timestamps use Beijing time with a date when the reset is on another day', () => {
+  const now = Date.UTC(2026, 11, 21, 0, 0);
   const providers = demoSnapshot(now).providers.filter(provider => ['codex', 'claude'].includes(provider.id));
   assert.deepEqual(providers.map(provider => provider.id), ['codex', 'claude']);
   for (const provider of providers) {
     const account = provider.accounts[0], [fiveHour, weekly] = account.windows;
-    fiveHour.resetsAt = new Date(2026, 9, 27, 1, 5).getTime();
+    fiveHour.resetsAt = Date.UTC(2026, 11, 21, 8, 5);
+    weekly.resetsAt = Date.UTC(2026, 11, 25, 1, 30);
     const metric = P.metric(account, fiveHour, P.defaults, now);
-    assert.equal(metric.reset, '01:05 重置');
-    assert.equal(metric.compactReset, '01:05重置');
-    assert.equal(P.chip(provider, P.defaults, now).reset, '01:05重置');
+    assert.equal(metric.reset, '16:05 重置（北京时间）');
+    assert.equal(metric.compactReset, '16:05重置');
+    assert.equal(P.chip(provider, P.defaults, now).reset, '16:05重置');
     assert.equal(P.chip(provider, P.defaults, now).availability.label, '可用');
-    assert.equal(P.metric(account, weekly, P.defaults, now).reset, P.reset(weekly.resetsAt, now));
-    assert.equal(P.metric(account, weekly, P.defaults, now).compactReset, P.reset(weekly.resetsAt, now, true));
+    assert.equal(P.metric(account, weekly, P.defaults, now).reset, '12-25 09:30 重置（北京时间）');
+    assert.equal(P.metric(account, weekly, P.defaults, now).compactReset, '12-25 09:30重置');
     fiveHour.resetsAt = null;
     assert.equal(P.metric(account, fiveHour, P.defaults, now).reset, '重置时间未知');
     fiveHour.resetsAt = now;
     assert.equal(P.metric(account, fiveHour, P.defaults, now).reset, '重置时间已过，待刷新');
   }
+});
+
+test('Topbar compacts scoped provider window names without changing dropdown labels', () => {
+  const now = Date.now();
+  const account = {
+    id: 'account', label: '#1', plan: '', status: 'live', notice: '', blocked: false,
+    observedAt: now, windows: [
+      { id: 'gemini-week', label: 'Gemini Models / Weekly Limit', usedPercent: 10, resetsAt: null },
+      { id: 'gemini-five', label: 'Gemini Models / Five Hour Limit', usedPercent: 20, resetsAt: null },
+      { id: 'claude-week', label: 'Claude and GPT models / Weekly Limit', usedPercent: 30, resetsAt: null },
+    ],
+  };
+  assert.deepEqual(account.windows.map(window => P.metric(account, window, P.defaults, now).short),
+    ['Gemini 周', 'Gemini 5h', 'Claude/GPT 周']);
+  assert.equal(P.metric(account, account.windows[0], P.defaults, now).label,
+    'Gemini Models / Weekly Limit');
 });
 
 test('Best mode reports all unavailable accounts in red, but empty or uncertain pools remain unknown', () => {
