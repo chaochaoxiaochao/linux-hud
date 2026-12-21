@@ -95,7 +95,9 @@ test('Availability distinguishes usable quota from exhausted, blocked and unknow
 
 test('Codex and Claude five-hour resets use local wall-clock time; weekly windows stay relative', () => {
   const now = new Date(2026, 9, 26, 23, 30).getTime();
-  for (const provider of demoSnapshot(now).providers) {
+  const providers = demoSnapshot(now).providers.filter(provider => ['codex', 'claude'].includes(provider.id));
+  assert.deepEqual(providers.map(provider => provider.id), ['codex', 'claude']);
+  for (const provider of providers) {
     const account = provider.accounts[0], [fiveHour, weekly] = account.windows;
     fiveHour.resetsAt = new Date(2026, 9, 27, 1, 5).getTime();
     const metric = P.metric(account, fiveHour, P.defaults, now);

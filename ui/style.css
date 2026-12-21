@@ -89,4 +89,4 @@ label.check { flex-direction: row; align-items: center; gap: 7px; }
 select { background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 8px; color: #f0f0f0; padding: 7px; width: 100%; }
 input { accent-color: #e95420; }
 @media(max-width: 900px) { .workspace,.system,#clock,.divider { display: none; } .topbar { display: flex; justify-content: center; } }
-@media(max-width: 580px) { .chip-short { font-size: 11px; } .chip { gap: 4px; padding: 0 6px; } .chip-reset,.mini-track,.chip-alias { display: none; } #dropdown { width: min(552px,calc(100vw - 16px)); } .settings-grid { grid-template-columns: 1fr; } .quota-heading { flex-wrap: wrap; } }
+@media(max-width: 580px) { .chip { gap: 4px; padding: 0 6px; } .chip-metric,.chip-reset,.mini-track,.chip-alias { display: none; } #dropdown { width: min(552px,calc(100vw - 16px)); } .settings-grid { grid-template-columns: 1fr; } .quota-heading { flex-wrap: wrap; } }

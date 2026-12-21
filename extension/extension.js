@@ -226,7 +226,7 @@ class Indicator {
       ExtensionUtils.openPrefs();
     }));
     this.body.add_child(footer);
-    this.body.add_child(paragraph('只读监控。账号管理继续使用 pi / Claude Code。'));
+    this.body.add_child(paragraph('只读监控。账号管理继续使用 pi / Claude Code / AGY。'));
   }
   accountCard(account, selected) {
     const card = new St.BoxLayout({

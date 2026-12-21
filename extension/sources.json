@@ -22,5 +22,17 @@
     "managementTitle": "Claude Code · Cage",
     "managementNotice": "在 Cage 中管理 Claude 登录；HUD 只读取 /usage。",
     "reader": "claude.mjs"
+  },
+  {
+    "id": "agy",
+    "title": "AGY",
+    "panelTitle": "Antigravity · pi 账号池",
+    "subtitle": "AGY · pi 账号池",
+    "position": 3,
+    "accountAlias": "账号",
+    "accountBadge": "",
+    "managementTitle": "AGY 账号池",
+    "managementNotice": "在 pi 中运行 /agy_pool。切换账号：/agy_pool use",
+    "reader": "agy.mjs"
   }
 ]

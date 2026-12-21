@@ -20,6 +20,40 @@
   - 从正式后台 socket 读取脱敏快照：`mode: "live"`、`pollSeconds: 300`，Codex（1 账户 `live`，`5 小时` / `7 天`）与 Claude（`Claude Code · Cage`，`pro`、`live`，`5 小时` / `7 天 · 全部模型`）均返回实时窗口，验证 `systemd --user` 后台可正常调用 `cage-shell`。
   - 顶栏扩展状态 `ENABLED`、`GetExtensionErrors` 为空，但 `extension.js` / `presentation.js` / `sources.json` 更新仍待用户手动重载 Shell（X11 下 Alt+F2 → `r` → 回车）或重新登录加载；未替用户重启 Shell 或输入法，未重跑 Chrome CDP / 隔离原生 GUI 回归。
 
+## AGY 账号池来源 · 2026-12-21
+
+- 新增一个 AGY 顶栏芯片和通用下拉面板。面板列出 `pi-agy-account-pool` 保存的全部账户；
+  仅当前 AGY 登录可通过 `agy usage --json` 取得实时额度。其他账户显示本后台同进程中
+  按账户保留的旧观测，或明确显示未知。HUD 不为查询额度切换全局登录。
+- 新读取器只运行已全局安装到 pi 的账号池 `status` 命令。严格解析有界输出，邮箱脱敏，
+  将 remaining fraction 转为已用百分比；不读取、复制或写入钥匙串凭据。
+  上游窗口名末尾的 `Remaining` 会移除，避免与 HUD 的“已用”标签矛盾。
+- 真实只读查询验证到 **2 个已保存账户**，当前账户返回 **4 个额度窗口**：Gemini 周 / 五小时、
+  Claude 和 GPT 模型周 / 五小时。输出到检查记录的账户标签均已脱敏；没有切换账户或发送模型请求。
+- `npm test`：**68 通过、0 失败、0 跳过**。新增测试覆盖全部账户枚举、仅当前账户实时额度、
+  remaining 到 used 的换算、同账户旧观测、切号后观测不串号、失败脱敏和取消。
+  安装树加载、来源失败隔离、schema strict dry-run、修改文件语法和 `git diff --check` 通过。
+- Chrome 使用隔离 headless profile 和 CDP **18744**。真实点击 AGY 空数据面板，完整指针、键盘、
+  设置、未知/不可用、窄视口和额外来源回归通过。三芯片在 375px 预览中隐藏额度数字以避免横向溢出。
+  自建 Chrome 和预览服务已停止。
+- 本轮未运行隔离 GNOME 原生交互。浏览器验收不能替代 GNOME 验收。
+  本轮没有重载 Shell、修改认证、账号池、全局字体、输入法或桌面设置。
+
+### 后续本机部署 · 2026-12-21
+
+- 部署前再次运行 `npm test`：**68 通过、0 失败、0 跳过**。完整旧安装树、实际用户 unit、
+  HUD 显式偏好及源码哈希已备份到
+  `~/.local/state/pi-quota-hud/backups/agy-pool-20261221T123413Z/`，目录权限 0700。
+- 执行 `npm run install:gnome`，安装器复制扩展和后端、编译 schema、更新 unit 并重启后台；
+  随后恢复启用扩展。AGY 读取器、前后端注册表、扩展代码和 metadata 均与源码逐文件一致。
+  实际 unit 通过 `systemd-analyze --user verify`，服务 active / enabled，MainPID **1404509**；
+  运行目录 0700、socket 0600，HUD 偏好与部署前的显式设置完全一致。
+- 部署后真实 socket 返回 Codex 1 个实时账户 / 2 个窗口，AGY 2 个账户，其中当前账户实时返回
+  4 个窗口；Claude 本轮未确认到登录。账户标签只以脱敏形式核对，没有切换或修改登录。
+- 扩展为 ENABLED，`GetExtensionErrors` 为空。但 `gnome-extensions info` 仍返回旧缓存中的描述，
+  证明当前 Shell 尚未载入新 metadata / JavaScript。**后台和安装文件已更新，顶栏 AGY 芯片待 Shell 重载。**
+  本轮没有代替用户重载 X11 Shell；用户需保存工作后手动 Alt+F2 → `r` → 回车，再确认 AGY 芯片。
+
 ## v0.2.0 本地源码标签 · 2026-10-26
 
 - 用户确认将当前全部改动一起提交，并创建本地 `v0.2.0` 标签。

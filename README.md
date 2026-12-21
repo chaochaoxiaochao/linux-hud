@@ -2,7 +2,7 @@
 
 Ubuntu GNOME 顶栏上的只读订阅额度面板。界面参考用户提供的 `Quota HUD.html`。
 
-**首版支持 GNOME Shell 42。** 已接入真实的 pi Codex 多账号池，以及 `cage-shell` 选中的 Claude Code 登录。不是网页套壳，也不会用演示数据填补查询失败。
+**首版支持 GNOME Shell 42。** 已接入真实的 pi Codex 和 AGY 多账号池，以及 `cage-shell` 选中的 Claude Code 登录。不是网页套壳，也不会用演示数据填补查询失败。
 
 ## v0.2.0 · 本地源码标签
 
@@ -17,7 +17,8 @@ Ubuntu GNOME 顶栏上的只读订阅额度面板。界面参考用户提供的 
 
 ## 安装与启用
 
-需要 Node.js **22.19+**、GNOME Shell 42、systemd 用户会话、Python 3（含 `pyte`）、已安装并登录的 pi 及可用 `cage-shell` 的 Claude Code。桌面通知使用 `notify-send`。
+需要 Node.js **22.19+**、GNOME Shell 42、systemd 用户会话、Python 3（含 `pyte`）、已安装并登录的 pi 及可用 `cage-shell` 的 Claude Code。
+AGY 面板还需要已在 pi 全局安装 `@maxiaochao/pi-agy-account-pool`，以及可用的 AGY 登录。桌面通知使用 `notify-send`。
 
 ```sh
 npm install --ignore-scripts --legacy-peer-deps
@@ -33,7 +34,8 @@ npm start
 
 首次安装后，GNOME 42 可能尚未发现扩展。可以重新登录；在 X11 下，也可以保存工作后按 **Alt+F2 → 输入 `r` → 回车**，然后再运行 `npm start`。安装脚本不会重启桌面。
 
-安装包包含后端和固定版本的账号池读取依赖，不依赖本仓库目录继续存在。Node 和 Claude 可执行文件仍需保留。更新扩展代码后，需要重新安装并重启 Shell / 重新登录。
+安装包包含后端和固定版本的 Codex 账号池读取依赖，不依赖本仓库目录继续存在。
+Node、Claude 可执行文件和 pi 中全局安装的 AGY 账号池插件仍需保留。更新扩展代码后，需要重新安装并重启 Shell / 重新登录。
 
 更新可直接运行 `npm run install:gnome`：它会部署文件并重启后台服务，不重启桌面。
 仅后端更新可以直接恢复顶栏；仅 CSS 更新可停用/启用扩展。
@@ -74,14 +76,14 @@ systemctl --user enable --now pi-quota-hud.service
 
 ## 使用
 
-- 顶栏分别显示 **Claude / Codex** 芯片。
+- 顶栏分别显示 **Claude / Codex / AGY** 芯片。
 - HUD 单独使用较大字体：顶栏约 14px，下拉正文 14px、额度数字 18px。无需放大全局字体。
 - 悬停 **120 ms** 展开；移开 **280 ms** 收起。
 - 点击芯片或图钉固定；`Esc` 关闭。
 - 固定后临时悬停另一服务，移开时返回原固定下拉。
 - 键盘聚焦芯片展开后，`Enter` 可以直接固定。
 - 下拉显示该服务的全部真实账户，以及各账户实际返回的额度窗口。
-- Codex 和 Claude Code 的顶栏、账户卡片及状态圆点区分：绿色“可用”、红色“不可用”、灰色“未知”。
+- Codex、Claude Code 和 AGY 的顶栏、账户卡片及状态圆点区分：绿色“可用”、红色“不可用”、灰色“未知”。
   仅以最新观测判定；任一已返回窗口耗尽或服务商明确限额时标为不可用。旧数据、查询失败、
   已过重置时间，或无额度数据且未明确限额时标为未知，不假定可用。百分比的 70% / 90% 风险配色不变。
 - 两侧的“五小时”窗口显示本地 24 小时制重置时刻，例如 `16:30 重置`，不再显示剩余时长。
@@ -102,8 +104,13 @@ Codex 只显示 `auth.json` 中**当前账号池引用的账户**。不会把已
 
 Claude 显示 `cage-shell` 实际选中的一个订阅登录。不会生成设计稿里的“个人 / 工作 / 备用”示例账号。
 
-**本版不实现 `/codex_pool use` 或任何添加、删除、切换登录。**
-仍在 pi 中使用 `/codex_pool`、`/codex_pool use`；HUD 刷新后反映变化。`use` 修改后续新会话的首选，不强切已运行的会话。
+AGY 显示 `pi-agy-account-pool` 中全部已保存账户。`agy usage --json` 只能读取当前登录，
+因此只有当前账户有实时额度；其他账户显示切换前由本后台观测到的旧额度，或明确显示未知。
+顶栏使用一个 AGY 芯片，展开后显示全部账户；下拉显示当前账户返回的全部额度窗口，顶栏最多显示前两个。
+
+**本版不实现 `/codex_pool use`、`/agy_pool use` 或任何添加、删除、切换登录。**
+仍在 pi 中使用 `/codex_pool`、`/codex_pool use`、`/agy_pool` 和 `/agy_pool use`；HUD 刷新后反映变化。
+Codex 的 `use` 修改后续新会话的首选，不强切已运行的会话；AGY 切换对当前用户全局生效。
 
 ## 数据来源与安全
 
@@ -111,11 +118,13 @@ Claude 显示 `cage-shell` 实际选中的一个订阅登录。不会生成设�
 |---|---|
 | Codex | 复用 `@maxiaochao/pi-openai-account-pool@0.1.7` 的账户解析和 `wham/usage` 读取函数 |
 | Claude | 私有 PTY 进入 `cage-shell`，哈希 `CAGE_CLAUDE_ACCOUNT_ID` 确认账户，确认 `/usage` 命令建议后解析窗口 |
+| AGY | 全局安装到 pi 的 `pi-agy-account-pool` 列出账号；它通过 `agy usage --json` 读取当前登录额度 |
 
 - Codex 只使用尚未过期的 access token。HUD 不兑换 refresh token，不写 `auth.json` 或账号池状态。
 - Codex token 过期时，提示在 pi 中执行 `/codex_pool status`。已有历史观测会标成旧数据。
 - Claude 不向 HUD 暴露 token；令牌仍由 Cage 内的官方 CLI 管理，HUD 不复制凭据、不切换身份。
-- Claude 查询不发送用户提示词，不产生模型生成；禁用 hooks 与 MCP，且仅在识别到 `/usage` 命令建议时提交回车。
+- Claude 查询不发送用户提示词，不产生模型生成；禁用 hooks 与 MCP，且仅在识别到 `/usage` 命令建议后提交回车。
+- AGY 通过已安装账号池的只读 `status` 命令列出钥匙串账户并查询当前额度；HUD 不读取、复制或切换其凭据。
 - HTTP 查询禁止重定向。非法百分比会拒绝更新，不会钳制成 0%。
 - 同一账户更新凭据或单次查询失败后保留已有观测并明确标旧；无法确认身份或换号时不借用旧观测。
 - 原始响应、终端流、请求头和错误详情不进入桌面 UI。
@@ -123,7 +132,7 @@ Claude 显示 `cage-shell` 实际选中的一个订阅登录。不会生成设�
 - 旧数据、未返回的窗口、过了重置时间的数据都不会被当成“0% 已用”。
 - 后端停止时明确提示并自动重连；旧数据标旧。停止 systemd 服务时取消在途查询并清理 PTY 与 CLI 子进程。
 
-两种读取接口都可能随服务商或 CLI 版本变化。接口或 `/usage` 画面不兼容时显示不可用，而不是猜测额度。
+三种读取接口都可能随服务商、CLI 或 `/usage` 画面变化。接口不兼容时显示不可用，而不是猜测额度。
 
 Claude 额度查询失败后采用上述本地退避（5 → 10 → 20 → 30 分钟），冷却期间不再进入 `cage-shell`。
 退避和旧观测保存在后台内存中；重启后台会清空。不要用重启或反复点击来规避等待。
