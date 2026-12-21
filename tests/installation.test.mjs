@@ -16,11 +16,10 @@ test('Installer packages matching registry and demo imports without depending on
     'gnome-shell': 'printf "GNOME Shell 42.9\\n"',
     systemctl: 'exit 0',
     'gnome-extensions': 'exit 0',
-    claude: 'exit 0',
   })) await writeFile(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o700 });
   const env = {
     ...process.env, XDG_DATA_HOME: join(dir, 'data'), XDG_CONFIG_HOME: join(dir, 'config'),
-    PI_CLAUDE_CODE_COMMAND: join(bin, 'claude'), PATH: `${bin}:${process.env.PATH}`,
+    PI_CLAUDE_CODE_COMMAND: join(bin, 'legacy-claude'), PATH: `${bin}:${process.env.PATH}`,
   };
   execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/install.mjs', import.meta.url))],
     { env, timeout: 20000, stdio: 'pipe' });
@@ -28,6 +27,11 @@ test('Installer packages matching registry and demo imports without depending on
   assert.equal(await readFile(join(installation, 'sources.json'), 'utf8'),
     await readFile(join(installation, 'backend/extension/sources.json'), 'utf8'));
   const backend = join(installation, 'backend');
+  assert.equal(await readFile(join(backend, 'src/claude-terminal.py'), 'utf8'),
+    await readFile(new URL('../src/claude-terminal.py', import.meta.url), 'utf8'));
+  await assert.rejects(readFile(join(backend, 'src/__pycache__')), { code: 'ENOENT' });
+  const unit = await readFile(join(env.XDG_CONFIG_HOME, 'systemd/user/pi-quota-hud.service'), 'utf8');
+  assert.doesNotMatch(unit, /PI_CLAUDE_CODE_|CLAUDE_CONFIG_DIR/);
   const output = execFileSync(process.execPath, ['--input-type=module', '-e', `
     const {createReaders,SOURCES}=await import('./src/sources.mjs');
     const {demoSnapshot}=await import('./ui/demo.mjs');

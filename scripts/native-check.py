@@ -125,10 +125,16 @@ def screenshot(name):
     time.sleep(.2)
     subprocess.run(["import", "-window", "root", f"artifacts/{name}.png"], check=True, timeout=10)
 
+CLAUDE_TITLE = "Claude Code · Cage"
+
+
 def quota_failure_notice():
-    # Accept the deployed legacy backend as well as the new safe categories.
+    # Accept both legacy and Cage Claude safe failure categories.
     prefixes = ("CLI 未返回可用额度", "CLI 暂未返回额度", "额度查询超时",
-                "CLI 额度格式不兼容", "无法启动 Claude CLI", "额度查询失败")
+                "CLI 额度格式不兼容", "无法启动 Claude CLI", "额度查询失败",
+                "Claude /usage 暂未返回额度", "Claude /usage 额度格式不兼容",
+                "Claude 没有识别 /usage 命令", "Claude 未进入可查询状态",
+                "无法打开 cage-shell", "Cage 中的 Claude 额度查询失败")
     return any(a.name.startswith(prefixes) for a in actors() if a.getRoleName() == "label")
 
 
@@ -149,7 +155,7 @@ key("Escape")  # Leave the isolated Shell's initial overview.
 move(30, 500)
 claude = wait(lambda: find("Claude ", prefix=True, role="push button"), "Claude chip")
 pointer(claude)
-wait(lambda: find("Claude Code · pi", role="label"), "hover opens Claude panel")
+wait(lambda: find(CLAUDE_TITLE, role="label"), "hover opens Claude panel")
 wait(lambda: find("当前登录", role="label"), "real Claude account arrives", seconds=45)
 wait(lambda: "已用" in find("Claude ", prefix=True, role="push button").name,
      "real Claude quota observation arrives (fresh or explicitly stale)", seconds=180)
@@ -165,14 +171,14 @@ wait(lambda: any("后重置" in a.name for a in actors() if a.getRoleName() == "
      "Claude weekly relative reset")
 screenshot("native-claude")
 move(30, 500)
-wait(lambda: not find("Claude Code · pi", role="label"), "leave closes unpinned panel")
+wait(lambda: not find(CLAUDE_TITLE, role="label"), "leave closes unpinned panel")
 # Keyboard focus moves into the modal menu on open. Enter must still pin it.
 chord("Control_L", "Alt_L", "Tab")
 time.sleep(.3)
 for _ in range(8):
     key("Tab")
     time.sleep(.15)
-    if find("Claude Code · pi", role="label") or find("Codex · pi 账号池", role="label"):
+    if find(CLAUDE_TITLE, role="label") or find("Codex · pi 账号池", role="label"):
         break
 else:
     raise AssertionError("Tab did not reach a quota chip")
@@ -186,20 +192,20 @@ wait(lambda: find("取消固定下拉", role="push button"), "pin original provi
 pointer(find("Codex ", prefix=True, role="push button"))
 wait(lambda: find("Codex · pi 账号池", role="label"), "peek at other provider")
 move(30, 500)
-wait(lambda: find("Claude Code · pi", role="label"), "leave restores original pinned provider")
+wait(lambda: find(CLAUDE_TITLE, role="label"), "leave restores original pinned provider")
 assert find("取消固定下拉", role="push button")
 screenshot("native-pin-restored")
 key("Escape")
-wait(lambda: not find("Claude Code · pi", role="label"), "Escape dismisses restored pin")
+wait(lambda: not find(CLAUDE_TITLE, role="label"), "Escape dismisses restored pin")
 for original, temporary in [("Claude", "Codex"), ("Codex", "Claude")]:
     pointer(find(original + " ", prefix=True, role="push button"), click=True)
     wait(lambda: find("取消固定下拉", role="push button"), "pin before Escape-under-pointer check")
     pointer(find(temporary + " ", prefix=True, role="push button"))
-    title = "Claude Code · pi" if temporary == "Claude" else "Codex · pi 账号池"
+    title = CLAUDE_TITLE if temporary == "Claude" else "Codex · pi 账号池"
     wait(lambda: find(title, role="label"), "temporary popup before Escape")
     key("Escape")
     time.sleep(.8)
-    assert not find("Claude Code · pi", role="label") and not find("Codex · pi 账号池", role="label"), \
+    assert not find(CLAUDE_TITLE, role="label") and not find("Codex · pi 账号池", role="label"), \
         "Esc reopened a popup under the stationary pointer"
     screenshot("native-escape-peek-" + original.lower())
     # A deliberate click still works without requiring the user to move away.
@@ -290,7 +296,7 @@ wait(lambda: find("Codex ", prefix=True, role="push button"), "re-enable restore
 wait(lambda: any("当前登录" in a.name for a in actors() if a.getRoleName() == "push button" and a.name.startswith("Claude ")),
      "re-enable reloads the real account", seconds=45)
 pointer(find("Claude ", prefix=True, role="push button"))
-wait(lambda: find("Claude Code · pi", role="label"), "inspect re-enabled source")
+wait(lambda: find(CLAUDE_TITLE, role="label"), "inspect re-enabled source")
 if "已用" not in find("Claude ", prefix=True, role="push button").name:
     # A second immediate lookup can be throttled by the real service. The
     # lifecycle contract is a reloaded account with explicit unknown data.

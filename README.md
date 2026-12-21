@@ -2,7 +2,7 @@
 
 Ubuntu GNOME 顶栏上的只读订阅额度面板。界面参考用户提供的 `Quota HUD.html`。
 
-**首版支持 GNOME Shell 42。** 已接入真实的 pi Codex 多账号池，以及 `pi-claude-code` 使用的 Claude Code 登录。不是网页套壳，也不会用演示数据填补查询失败。
+**首版支持 GNOME Shell 42。** 已接入真实的 pi Codex 多账号池，以及 `cage-shell` 选中的 Claude Code 登录。不是网页套壳，也不会用演示数据填补查询失败。
 
 ## v0.2.0 · 本地源码标签
 
@@ -17,7 +17,7 @@ Ubuntu GNOME 顶栏上的只读订阅额度面板。界面参考用户提供的 
 
 ## 安装与启用
 
-需要 Node.js **22.19+**、GNOME Shell 42、systemd 用户会话、已安装并登录的 pi / Claude Code。桌面通知使用 `notify-send`。
+需要 Node.js **22.19+**、GNOME Shell 42、systemd 用户会话、Python 3（含 `pyte`）、已安装并登录的 pi 及可用 `cage-shell` 的 Claude Code。桌面通知使用 `notify-send`。
 
 ```sh
 npm install --ignore-scripts --legacy-peer-deps
@@ -90,9 +90,8 @@ systemctl --user enable --now pi-quota-hud.service
 - 在“设置”中修改已用 / 剩余、最近使用 / 最空闲、状态圆点、重置时间、悬停方式和刷新间隔。
 - 默认每 **2 分钟**读取一次。手动刷新有 10 秒最小间隔。
 - Claude 额度查询失败后，后台按 **5 → 10 → 20 → 30 分钟**退避，后续失败保持 30 分钟。
-  冷却期间手动刷新也不会再次查询 Claude 额度；Codex 仍正常刷新。到期后的下一轮刷新自动重试，
-  成功后恢复正常间隔。面板显示最早重试时刻，旧观测仍标旧。
-  冷却期间仍检查 Claude 登录；换号后不复用前一账户的观测或冷却。
+  冷却期间手动刷新也不会再次打开 `cage-shell` 查询 Claude 额度；Codex 仍正常刷新。到期后的下一轮刷新自动重试，
+  成功后恢复正常间隔。面板显示最早重试时刻；能确认同账号时旧观测标旧，无法确认身份或切换账号后不复用旧观测与退避。
 - 已用 90% 时提醒；旧数据、演示数据不触发通知。同一额度窗口的提醒在进程内去重。
 
 ### 真实账户与“使用中”的边界
@@ -101,7 +100,7 @@ Codex 只显示 `auth.json` 中**当前账号池引用的账户**。不会把已
 
 “最近使用”是账号池记录的**整台机器最近成功请求的账户**，不是某个 pi 会话的实时活动账户。“首选”来自账号池偏好。不同 pi 会话可以使用不同账户，因此不显示不可靠的“使用中”标签。
 
-Claude 显示 `pi-claude-code` 实际使用的一个登录。不会生成设计稿里的“个人 / 工作 / 备用”示例账号。
+Claude 显示 `cage-shell` 实际选中的一个订阅登录。不会生成设计稿里的“个人 / 工作 / 备用”示例账号。
 
 **本版不实现 `/codex_pool use` 或任何添加、删除、切换登录。**
 仍在 pi 中使用 `/codex_pool`、`/codex_pool use`；HUD 刷新后反映变化。`use` 修改后续新会话的首选，不强切已运行的会话。
@@ -111,25 +110,22 @@ Claude 显示 `pi-claude-code` 实际使用的一个登录。不会生成设计�
 | 来源 | 读取方式 |
 |---|---|
 | Codex | 复用 `@maxiaochao/pi-openai-account-pool@0.1.7` 的账户解析和 `wham/usage` 读取函数 |
-| Claude | 官方 CLI 的 `get_usage` 控制请求；前后检查登录身份，防止查询期间换号造成误归属 |
+| Claude | 私有 PTY 进入 `cage-shell`，哈希 `CAGE_CLAUDE_ACCOUNT_ID` 确认账户，确认 `/usage` 命令建议后解析窗口 |
 
 - Codex 只使用尚未过期的 access token。HUD 不兑换 refresh token，不写 `auth.json` 或账号池状态。
 - Codex token 过期时，提示在 pi 中执行 `/codex_pool status`。已有历史观测会标成旧数据。
-- Claude 不向 HUD 暴露 token。CLI 仍可能按自身规则刷新其令牌；HUD 不复制凭据、不切换身份。
-- Claude 查询不发送用户提示词，不产生模型生成；禁用 hooks、MCP 和会话持久化。
+- Claude 不向 HUD 暴露 token；令牌仍由 Cage 内的官方 CLI 管理，HUD 不复制凭据、不切换身份。
+- Claude 查询不发送用户提示词，不产生模型生成；禁用 hooks 与 MCP，且仅在识别到 `/usage` 命令建议时提交回车。
 - HTTP 查询禁止重定向。非法百分比会拒绝更新，不会钳制成 0%。
-- 同一账户更新凭据后仍保留已有观测；查询失败时明确标旧。
-- 原始响应、请求头和错误详情不进入桌面 UI。
+- 同一账户更新凭据或单次查询失败后保留已有观测并明确标旧；无法确认身份或换号时不借用旧观测。
+- 原始响应、终端流、请求头和错误详情不进入桌面 UI。
 - UI 只接收脱敏账户标签、套餐、百分比、重置时间和状态。
 - 旧数据、未返回的窗口、过了重置时间的数据都不会被当成“0% 已用”。
-- 后端停止时明确提示并自动重连；旧数据标旧。停止 systemd 服务时取消在途查询并清理 CLI 子进程。
+- 后端停止时明确提示并自动重连；旧数据标旧。停止 systemd 服务时取消在途查询并清理 PTY 与 CLI 子进程。
 
-两种读取接口都可能随服务商或 CLI 版本变化。已验证 Claude Code **2.1.301**。接口不兼容时显示不可用，而不是猜测额度。
+两种读取接口都可能随服务商或 CLI 版本变化。接口或 `/usage` 画面不兼容时显示不可用，而不是猜测额度。
 
-Claude 的 `rate_limits_available` 表示登录适用订阅额度，不表示本次取数成功。
-本机排查曾抓到额度 HTTP 接口返回 429，随后 CLI 返回空额度；并非模型额度已耗尽。
-但 `get_usage` 的空结果不提供可靠的 HTTP 状态或 `Retry-After`，因此 HUD 不把每次空结果都称为限流，
-也不猜测服务器的等待时间。当前使用上述本地失败退避，不增加直连 HTTP 或 token 读取。
+Claude 额度查询失败后采用上述本地退避（5 → 10 → 20 → 30 分钟），冷却期间不再进入 `cage-shell`。
 退避和旧观测保存在后台内存中；重启后台会清空。不要用重启或反复点击来规避等待。
 
 ## 配置目录
@@ -138,10 +134,9 @@ Claude 的 `rate_limits_available` 表示登录适用订阅额度，不表示本
 
 ```text
 PI_CODING_AGENT_DIR          默认 ~/.pi/agent
-PI_CLAUDE_CODE_COMMAND       默认 PATH 中的 claude
-PI_CLAUDE_CODE_CONFIG_DIR    与 pi-claude-code 相同，优先于 CLAUDE_CONFIG_DIR
-CLAUDE_CONFIG_DIR            Claude Code 自身配置目录
 ```
+
+Claude 侧通过用户交互式 Bash 中的 `cage-shell` 进入 Cage，不再捕获 `PI_CLAUDE_CODE_*` 或 `CLAUDE_CONFIG_DIR`。
 
 显示偏好使用 GSettings，schema 为 `org.gnome.shell.extensions.pi-quota-hud`。不存储凭据。
 后台启动时只读加载已保存的刷新和通知设置；顶栏修改设置后同步到后台。

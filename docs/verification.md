@@ -1,5 +1,25 @@
 # 验证记录 · 2026-10-23
 
+## Claude 切换为 Cage `/usage` 终端读取 · 2026-12-15
+
+- Claude 额度来源从 `pi-claude-code` 的 `get_usage` 控制请求切换为 `src/claude-terminal.py` + `src/claude.mjs`：
+  在私有 PTY 中进入 `cage-shell`，以 `CAGE_CLAUDE_ACCOUNT_ID` 的 SHA-256 识别账号，启动禁用 hooks/MCP 的官方 `claude`，
+  仅在确认 `/usage` 命令建议后提交并解析终端窗口；原始终端流与账号 ID 不输出到 UI 或日志。
+- `src/claude.mjs` 在 JS 边界严格校验窗口字段、百分比范围与重置时间；同账号失败保留标旧观测并按 5 → 10 → 20 → 30 分钟退避，
+  换号、无身份或非订阅时清除旧观测，取消不计为失败也不清退避；运行 Python 使用 `-B` 避免生成字节码，
+  安装器复制 `src/` 时过滤 `__pycache__` 且不再捕获 `PI_CLAUDE_CODE_*` / `CLAUDE_CONFIG_DIR`。
+- 同步更新 `extension/sources.json`、`extension/metadata.json`、`scripts/native-check.py`、`AGENTS.md` 与 `README.md`。
+- 本轮验证：
+  - `npm test`：**59 通过、0 失败、0 跳过**（覆盖 PTY 正常解析、无命令建议不回车、登录页/越界百分比/超限输出/缺身份、取消清理进程、同账号标旧、退避、换号隔离、监控集成及安装器测试）。
+  - `node --check`、Python 语法编译、`glib-compile-schemas --strict --dry-run extension/schemas`、`git diff --check` 全部通过。
+  - 真实只读验证一次 `createClaudeReader()()`：返回 `status: "live"`、`plan: "pro"`、`five_hour` 与 `seven_day` 两个有效窗口（均含重置时间），无明文账号或额度输出。
+- **本机部署（2026-12-15 15:40）**：
+  - 部署前将旧安装树、用户 unit 及 dconf 偏好备份至 `~/.local/state/pi-quota-hud/backups/cage-claude-20261215T074049Z/`（目录权限 `0700`，不含认证文件）。
+  - 执行 `npm run install:gnome` 并 `gnome-extensions enable pi-quota-hud@local`。
+  - 验证结果：`systemd-analyze --user verify` 通过；`pi-quota-hud.service` 为 `active/running` 且 `enabled`（新 MainPID `502465`，旧 `2267`）；运行目录 `0700`、socket `0600`；源码与安装树 `extension/`、`src/` 逐文件一致（无 `__pycache__`）；用户偏好（`poll-seconds=300`、`hover-delay=300`、`notifications=false`）完整保留。
+  - 从正式后台 socket 读取脱敏快照：`mode: "live"`、`pollSeconds: 300`，Codex（1 账户 `live`，`5 小时` / `7 天`）与 Claude（`Claude Code · Cage`，`pro`、`live`，`5 小时` / `7 天 · 全部模型`）均返回实时窗口，验证 `systemd --user` 后台可正常调用 `cage-shell`。
+  - 顶栏扩展状态 `ENABLED`、`GetExtensionErrors` 为空，但 `extension.js` / `presentation.js` / `sources.json` 更新仍待用户手动重载 Shell（X11 下 Alt+F2 → `r` → 回车）或重新登录加载；未替用户重启 Shell 或输入法，未重跑 Chrome CDP / 隔离原生 GUI 回归。
+
 ## v0.2.0 本地源码标签 · 2026-10-26
 
 - 用户确认将当前全部改动一起提交，并创建本地 `v0.2.0` 标签。

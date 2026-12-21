@@ -14,12 +14,7 @@ const destination = join(parent, uuid);
 const stage = `${destination}.stage-${process.pid}`;
 const backup = `${destination}.backup-${process.pid}`;
 const env = {};
-for (const name of ['PI_CODING_AGENT_DIR', 'PI_CLAUDE_CODE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR']) {
-  if (process.env[name]) env[name] = resolve(process.env[name]);
-}
-const command = process.env.PI_CLAUDE_CODE_COMMAND || 'claude';
-const found = command.includes('/') ? resolve(command) : spawnSync('which', [command], { encoding: 'utf8' }).stdout?.trim();
-if (found) env.PI_CLAUDE_CODE_COMMAND = found;
+if (process.env.PI_CODING_AGENT_DIR) env.PI_CODING_AGENT_DIR = resolve(process.env.PI_CODING_AGENT_DIR);
 await access(join(root, 'node_modules/@maxiaochao/pi-openai-account-pool/package.json'));
 await mkdir(parent, { recursive: true });
 const unitDir = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'systemd/user');
@@ -35,7 +30,9 @@ try {
 }
 try {
   await cp(join(root, 'extension'), stage, { recursive: true, errorOnExist: true, force: false });
-  await cp(join(root, 'src'), join(stage, 'backend/src'), { recursive: true });
+  await cp(join(root, 'src'), join(stage, 'backend/src'), {
+    recursive: true, filter: p => !p.split('/').includes('__pycache__'),
+  });
   await mkdir(join(stage, 'backend/extension'), { recursive: true });
   await cp(join(root, 'extension/sources.json'), join(stage, 'backend/extension/sources.json'));
   await cp(join(root, 'node_modules'), join(stage, 'backend/node_modules'), { recursive: true });

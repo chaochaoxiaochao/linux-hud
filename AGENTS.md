@@ -5,7 +5,7 @@
 本项目是 GNOME 原生顶栏额度 HUD。开始任务先读 `README.md`。
 查历史验证、已知限制或旧审查结论时，读 `docs/verification.md`；历史通过不等于本次通过。
 
-- 正式运行只展示真实来源：pi Codex 多账号池，以及 pi-claude-code 使用的 Claude Code 登录。
+- 正式运行只展示真实来源：pi Codex 多账号池，以及 `cage-shell` 选中的 Claude Code 登录。
 - 账户数量、窗口、重置时间从来源读取。演示数据只用于明确标注的浏览器预览。
 - HUD 只读监控；账户增删、登录和 `/codex_pool use` 继续由原工具管理。
 - “最近使用”是机器级的最近成功请求记录，不是某个 pi 会话的实时活动账号。

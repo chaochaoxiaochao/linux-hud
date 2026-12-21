@@ -1,7 +1,7 @@
 {
   "uuid": "pi-quota-hud@local",
   "name": "Pi Quota HUD",
-  "description": "Read-only Codex account pool and pi-claude-code subscription quotas.",
+  "description": "Read-only Codex account pool and Cage Claude Code subscription quotas.",
   "shell-version": ["42"],
   "version": 2,
   "settings-schema": "org.gnome.shell.extensions.pi-quota-hud"

@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCodexReader } from '../src/codex.mjs';
 import { poolEntryKey } from '../src/pool.mjs';
-import { claudeWindows, claudeEnvironment, createClaudeReader, runClaude, USAGE_ARGS } from '../src/claude.mjs';
 
 const NOW = Date.now();
 const usage = (used = 20) => ({
@@ -14,11 +13,6 @@ const usage = (used = 20) => ({
     secondary_window: { used_percent: 65, limit_window_seconds: 604800 },
   },
 });
-const claudeUsage = { rate_limits_available: true, rate_limits: {
-  five_hour: { utilization: 40, resets_at: new Date(NOW + 10000).toISOString() },
-  seven_day: { utilization: 54 },
-} };
-const loggedIn = { loggedIn: true, authMethod: 'claude.ai', email: 'alice@example.com', orgId: 'org-1', subscriptionType: 'pro' };
 
 async function fixture(t, accounts = ['a', 'b']) {
   const dir = await mkdtemp(join(tmpdir(), 'hud-test-'));
@@ -236,110 +230,4 @@ test('Codex honors a migrated membership storage key when account identity match
   const result = await createCodexReader({ agentDir: f.dir, now: () => NOW,
     fetch: async () => Response.json(usage()) })();
   assert.equal(result.accounts[0].status, 'live');
-});
-
-test('Claude normalization preserves zero and unknown reset, rejects missing and invalid values', () => {
-  const windows = claudeWindows({ rate_limits_available: true, rate_limits: { five_hour: { utilization: 0 } } });
-  assert.equal(windows[0].usedPercent, 0);
-  assert.equal(windows[0].resetsAt, null);
-  for (const payload of [null, {}, { rate_limits_available: true, rate_limits: null },
-    { rate_limits_available: true, rate_limits: { five_hour: { utilization: -1 } } }]) {
-    assert.throws(() => claudeWindows(payload));
-  }
-});
-
-test('Claude scoped family windows override old fields without double counting', () => {
-  const windows = claudeWindows({ rate_limits_available: true, rate_limits: {
-    five_hour: { utilization: 0 }, seven_day_opus: { utilization: 20 },
-    limits: [{ kind: 'weekly_scoped', percent: 31, scope: { model: { id: 'claude-opus-5-1' } } }],
-  } });
-  assert.equal(windows.length, 2);
-  assert.equal(windows[1].usedPercent, 31);
-});
-
-test('Claude follows plugin config directory and refuses billing/backend overrides', () => {
-  assert.equal(claudeEnvironment({ PI_CLAUDE_CODE_CONFIG_DIR: '/config/pi', CLAUDE_CONFIG_DIR: '/other' }).CLAUDE_CONFIG_DIR, '/config/pi');
-  for (const env of [{ ANTHROPIC_API_KEY: 'secret' }, { ANTHROPIC_BASE_URL: 'https://example.com' },
-    { CLAUDE_CODE_USE_VERTEX: '1' }]) assert.throws(() => claudeEnvironment(env), /backend_override/);
-  assert.doesNotThrow(() => claudeEnvironment({ CLAUDE_CODE_USE_VERTEX: 'false' }));
-  assert.equal(claudeEnvironment({}).CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, undefined);
-});
-
-test('Claude queries the official CLI with no prompt; preserves stale data on a failed lookup', async () => {
-  let failure = false;
-  const read = createClaudeReader({ env: {}, now: () => NOW, run: async (args, options) => {
-    if (args[0] === 'auth') return loggedIn;
-    assert.deepEqual(args, USAGE_ARGS);
-    assert.equal(options.usage, true);
-    if (failure) throw new Error('private upstream error');
-    return claudeUsage;
-  } });
-  assert.equal((await read()).accounts[0].status, 'live');
-  failure = true;
-  const result = await read();
-  assert.equal(result.accounts[0].status, 'stale');
-  assert.equal(result.accounts[0].windows[0].usedPercent, 40);
-  assert.doesNotMatch(JSON.stringify(result), /private upstream/);
-});
-
-test('Claude account switch during query discards the response', async () => {
-  let count = 0;
-  const read = createClaudeReader({ env: {}, run: async args => {
-    if (args[0] !== 'auth') return claudeUsage;
-    return ++count === 1 ? loggedIn : { ...loggedIn, orgId: 'org-2' };
-  } });
-  const result = await read();
-  assert.equal(result.accounts.length, 0);
-  assert.match(result.message, /变化/);
-});
-
-test('Claude never lends a previous login’s quota to a new login', async () => {
-  let account = loggedIn, failed = false;
-  const reader = createClaudeReader({ env: {}, run: async args => {
-    if (args[0] === 'auth') return account;
-    if (failed) throw new Error('usage failed');
-    return claudeUsage;
-  } });
-  const first = await reader();
-  account = { ...loggedIn, email: 'other@example.com', orgId: 'other-org' };
-  failed = true;
-  const second = await reader();
-  assert.notEqual(second.accounts[0].id, first.accounts[0].id);
-  assert.equal(second.accounts[0].status, 'unavailable');
-  assert.deepEqual(second.accounts[0].windows, []);
-});
-
-test('Claude API-key login is not treated as subscription', async () => {
-  const result = await createClaudeReader({ env: {}, run: async () => ({ loggedIn: true, authMethod: 'api_key' }) })();
-  assert.equal(result.accounts.length, 0);
-  assert.match(result.message, /订阅登录/);
-});
-
-test('CLI transport sends exactly get_usage; ignores other request IDs; rejects raw errors', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'hud-cli-test-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const executable = join(dir, 'claude');
-  await writeFile(executable, `#!${process.execPath}\n
-process.stdin.once('data', chunk => {
-  const request = JSON.parse(chunk);
-  if (request.type !== 'control_request' || request.request.subtype !== 'get_usage' ||
-      request.request.skip_behaviors !== true || 'prompt' in request) process.exit(7);
-  if (process.env.TEST_MODE === 'hang') return;
-  if (process.env.TEST_MODE === 'oversize') { process.stdout.write('x'.repeat(1100000)); return; }
-  process.stdout.write(JSON.stringify({type:'control_response',response:{request_id:'wrong',subtype:'success',response:{wrong:true}}})+'\\n');
-  const response = process.env.TEST_MODE === 'error'
-    ? {subtype:'error',error:'secret upstream error'}
-    : {subtype:'success',response:{rate_limits_available:true}};
-  process.stdout.write(JSON.stringify({type:'control_response',response:{request_id:request.request_id,...response}})+'\\n');
-});
-setInterval(()=>{},1000);
-`);
-  await chmod(executable, 0o700);
-  const options = { cwd: dir, env: { PI_CLAUDE_CODE_COMMAND: executable }, usage: true, timeoutMs: 5000 };
-  assert.deepEqual(await runClaude(USAGE_ARGS, options), { rate_limits_available: true });
-  await assert.rejects(runClaude(USAGE_ARGS, { ...options, env: { ...options.env, TEST_MODE: 'error' } }), /usage_failed/);
-  await assert.rejects(runClaude(USAGE_ARGS, { ...options, env: { ...options.env, TEST_MODE: 'oversize' } }), /cli_size/);
-  await assert.rejects(runClaude(USAGE_ARGS, { ...options, env: { ...options.env, TEST_MODE: 'hang' }, timeoutMs: 100 }), /cli_timeout/);
-  await assert.rejects(runClaude(USAGE_ARGS, { ...options, signal: AbortSignal.timeout(100),
-    env: { ...options.env, TEST_MODE: 'hang' } }), /cancelled/);
 });

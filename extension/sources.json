@@ -14,13 +14,13 @@
   {
     "id": "claude",
     "title": "Claude",
-    "panelTitle": "Claude Code · pi",
-    "subtitle": "Pro / Max · pi-claude-code",
+    "panelTitle": "Claude Code · Cage",
+    "subtitle": "Cage 所选订阅 · /usage",
     "position": 1,
     "accountAlias": "当前登录",
     "accountBadge": "当前登录",
-    "managementTitle": "pi-claude-code",
-    "managementNotice": "沿用 Claude Code 登录。管理命令：claude auth login",
+    "managementTitle": "Claude Code · Cage",
+    "managementNotice": "在 Cage 中管理 Claude 登录；HUD 只读取 /usage。",
     "reader": "claude.mjs"
   }
 ]
