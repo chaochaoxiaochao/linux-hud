@@ -206,7 +206,7 @@ class Indicator {
     titles.add_child(this.syncText);
     header.add_child(titles);
     this.pin = button('⌖', '固定下拉', () => this.togglePin());
-    this.refresh = button('↻', '立即刷新额度', () => this.owner.send('refresh'));
+    this.refresh = button('↻', '立即刷新额度', () => this.owner.send(`refresh:${this.id}`));
     header.add_child(this.pin);
     header.add_child(this.refresh);
     this.body.add_child(header);
@@ -300,10 +300,11 @@ class Indicator {
     this.notice.text = provider.message || '';
     this.notice.visible = !!provider.message;
     const observed = provider.accounts.map(a => a.observedAt).filter(Boolean);
+    const refreshing = provider.refreshing ?? Boolean(this.owner.snapshot?.refreshing);
     this.syncText.text = `${provider.accounts.length} 个账号 · ${prefs.displayMode === 'used' ? '显示已用' : '显示剩余'} · ${
-      this.owner.snapshot?.refreshing ? '正在刷新…'
+      refreshing ? '正在刷新…'
         : observed.length ? `${new Date(Math.min(...observed)).toLocaleTimeString()} 观测` : '暂无观测'}`;
-    this.refresh.reactive = !this.owner.snapshot?.refreshing;
+    this.refresh.reactive = !refreshing;
     this.refresh.can_focus = this.refresh.reactive;
   }
   destroy() {

@@ -132,3 +132,28 @@ test('AGY reader forwards cancellation and does not expose command errors', asyn
   } });
   await assert.rejects(cancelled(controller.signal), /stop/);
 });
+
+test('AGY reader runs pool status and usage JSON in parallel', async () => {
+  let releaseStatus, releaseUsage;
+  const started = [];
+  const reader = createAgyReader({
+    now: () => NOW,
+    command: '/agy-pool',
+    usageCommand: '/agy',
+    run: (_command, args) => {
+      started.push(args[0]);
+      return new Promise(resolve => {
+        if (args[0] === 'status') releaseStatus = () => resolve(status());
+        else releaseUsage = () => resolve(usage());
+      });
+    },
+  });
+  const pending = reader(new AbortController().signal);
+  await Promise.resolve();
+  assert.deepEqual(started, ['status', 'usage']);
+  releaseUsage();
+  releaseStatus();
+  const result = await pending;
+  assert.equal(result.accounts[0].status, 'live');
+  assert.equal(result.accounts[0].windows[1].resetsAt, Date.parse('2027-01-15T08:30:00Z'));
+});

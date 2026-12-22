@@ -32,9 +32,9 @@ test('Private socket streams sanitized snapshots, replays latest without alert d
   server.publish({ providers: [], alerts: [{ title: 'do not replay' }] });
   assert.deepEqual(JSON.parse((await received)[0].toString()), { providers: [], alerts: [] });
   first.write('ref');
-  first.write('resh\ninterval:300\n');
+  first.write('resh\nrefresh:claude\ninterval:300\n');
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.deepEqual(commands, ['refresh', 'interval:300']);
+  assert.deepEqual(commands, ['refresh', 'refresh:claude', 'interval:300']);
   first.destroy();
   const second = createConnection(f.socket);
   t.after(() => second.destroy());
@@ -57,7 +57,7 @@ test('Socket rejects oversized input and unknown commands', async t => {
   const f = await fixture(t);
   const server = await createSnapshotServer(f.dir, () => assert.fail('Invalid command dispatched'));
   t.after(() => server.close());
-  for (const input of ['shell:rm\n', 'x'.repeat(257)]) {
+  for (const input of ['shell:rm\n', 'refresh:../bad\n', 'refresh:UPPER\n', 'x'.repeat(257)]) {
     const client = await connect(f.socket, t);
     const closed = once(client, 'close');
     client.write(input);

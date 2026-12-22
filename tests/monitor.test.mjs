@@ -23,6 +23,48 @@ test('Monitor coalesces overlapping refreshes and publishes independent sources'
   monitor.stop();
 });
 
+test('Monitor refreshes a single provider independently with per-provider refreshing state and cooldown', async () => {
+  let now = 10000;
+  let releaseClaude, releaseAgy;
+  const claudeBarrier = new Promise(resolve => { releaseClaude = resolve; });
+  const agyBarrier = new Promise(resolve => { releaseAgy = resolve; });
+  const calls = { claude: 0, agy: 0 };
+  const published = [];
+  const monitor = createMonitor({
+    claude: async () => { calls.claude++; await claudeBarrier; return provider('claude'); },
+    agy: async () => { calls.agy++; await agyBarrier; return provider('agy'); },
+  }, s => published.push(s), { now: () => now, minRefreshMs: 10000 });
+
+  const claudeRun = monitor.refresh('claude');
+  assert.equal(monitor.refresh('claude'), claudeRun);
+  assert.equal(calls.claude, 1);
+  assert.equal(calls.agy, 0);
+  const started = published.at(-1);
+  assert.equal(started.providers.find(p => p.id === 'claude').refreshing, true);
+  assert.equal(started.providers.find(p => p.id === 'agy').refreshing, false);
+
+  const agyRun = monitor.refresh('agy');
+  assert.equal(calls.agy, 1);
+  releaseClaude();
+  await claudeRun;
+  const afterClaude = published.at(-1);
+  assert.equal(afterClaude.providers.find(p => p.id === 'claude').refreshing, false);
+  assert.equal(afterClaude.providers.find(p => p.id === 'agy').refreshing, true);
+  assert.equal(afterClaude.refreshing, true);
+
+  await monitor.refresh('claude');
+  assert.equal(calls.claude, 1);
+  await monitor.refresh('unknown');
+  assert.equal(calls.claude, 1);
+  assert.equal(calls.agy, 1);
+
+  releaseAgy();
+  await agyRun;
+  assert.equal(published.at(-1).providers.find(p => p.id === 'agy').refreshing, false);
+  assert.equal(published.at(-1).refreshing, false);
+  monitor.stop();
+});
+
 test('Monitor bounds manual refresh frequency and aborts work on stop', async () => {
   let count = 0, signal;
   const monitor = createMonitor({ codex: async s => { signal = s; count++; return provider('codex'); } },

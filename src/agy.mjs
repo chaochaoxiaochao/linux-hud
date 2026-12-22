@@ -100,21 +100,26 @@ export function createAgyReader({
   const cached = new Map();
   return async function readAgy(signal) {
     signal?.throwIfAborted();
+    const [statusResult, usageResult] = await Promise.allSettled([
+      run(command, ['status'], { signal }),
+      run(usageCommand, ['usage', '--json'], { signal }),
+    ]);
+    if (signal?.aborted) throw signal.reason ?? new Error('cancelled');
     let status;
     try {
-      status = parseAgyStatus(await run(command, ['status'], { signal }));
+      if (statusResult.status !== 'fulfilled') throw statusResult.reason;
+      status = parseAgyStatus(statusResult.value);
     } catch {
-      if (signal?.aborted) throw signal.reason ?? new Error('cancelled');
       return provider('agy', [], '无法读取 AGY 账号池。请在 pi 中运行 /agy_pool status。');
     }
 
     if (status.windows.length) {
-      try {
-        status.windows = parseAgyUsage(
-          await run(usageCommand, ['usage', '--json'], { signal }), status.windows);
-      } catch {
-        if (signal?.aborted) throw signal.reason ?? new Error('cancelled');
-        // The pool status remains valid quota. Only reset times stay unknown.
+      if (usageResult.status === 'fulfilled') {
+        try {
+          status.windows = parseAgyUsage(usageResult.value, status.windows);
+        } catch {
+          // The pool status remains valid quota. Only reset times stay unknown.
+        }
       }
       cached.set(status.active, { observedAt: now(), windows: status.windows });
     }

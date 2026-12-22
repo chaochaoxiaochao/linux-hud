@@ -60,6 +60,7 @@ if (demo) {
 function command(line) {
   if (stopped) return;
   if (line === 'refresh') void monitor.refresh();
+  else if (/^refresh:[a-z][a-z0-9-]{0,31}$/.test(line)) void monitor.refresh(line.slice(8));
   else if (line === 'alerts-on') monitor.setNotifications(true);
   else if (line === 'alerts-off') monitor.setNotifications(false);
   else if (/^interval:\d{2,4}$/.test(line)) {

@@ -50,7 +50,7 @@ async function openServer(dir, onCommand) {
       for (let at; (at = buffer.indexOf('\n')) >= 0;) {
         const command = buffer.slice(0, at);
         buffer = buffer.slice(at + 1);
-        if (/^(refresh|alerts-on|alerts-off|interval:\d{2,4})$/.test(command)) onCommand(command);
+        if (/^(refresh(?::[a-z][a-z0-9-]{0,31})?|alerts-on|alerts-off|interval:\d{2,4})$/.test(command)) onCommand(command);
         else { client.destroy(); return; }
       }
     });
