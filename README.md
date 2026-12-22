@@ -1,24 +1,149 @@
-# Pi Quota HUD
+<div align="center">
 
-Ubuntu GNOME 顶栏上的只读订阅额度面板。界面参考用户提供的 `Quota HUD.html`。
+# Linux HUD (`pi-quota-hud`)
 
-**首版支持 GNOME Shell 42。** 已接入真实的 pi Codex 和 AGY 多账号池，以及 `cage-shell` 选中的 Claude Code 登录。不是网页套壳，也不会用演示数据填补查询失败。
+**Ubuntu GNOME 原生顶栏 AI 订阅额度监控面板（Claude Code · Codex · Antigravity）**
 
-## v0.2.0 · 本地源码标签
+[![GNOME Shell 42](https://img.shields.io/badge/GNOME%20Shell-42-4A86CF)](extension/metadata.json)
+[![Node.js >= 22.19](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933)](package.json)
+[![Read-Only Monitor](https://img.shields.io/badge/Mode-Read--Only%20HUD-blue)](#数据来源与安全)
+[![IPC Unix Socket](https://img.shields.io/badge/IPC-Unix%20Socket%200600-informational)](#架构与后台服务)
 
-- 统一来源注册：新增同类面板只需读取模块和一条登记，详见 [来源接入说明](docs/source-interface.md)。
-- Claude 查询失败后自动退避，显示最早重试时间，不改写登录凭据。
-- 包含可用 / 不可用 / 未知状态、五小时窗口绝对重置时间、HUD 字体和验证工具更新。
-- 源码包版本为 **0.2.0**，GNOME 扩展整数版本为 **2**，支持范围仍为 GNOME 42。
+[功能演示](#交互录屏) · [界面截图](#界面截图) · [快速安装](#安装与启用) · [后台服务](#架构与后台服务) · [数据与安全](#数据来源与安全) · [接入新来源](#新增同类额度面板)
 
-`v0.2.0` 仅标记本地 Git 源码，没有公开发布、推送或自动更新。
-本次打标签不重新部署；现有安装仍为扩展版本 1。要更新安装文件，按下文安装步骤操作，
-扩展 JavaScript 更新还需相应 Shell 重载。验证证据及未验证边界见 [验证记录](docs/verification.md)。
+</div>
+
+---
+
+Ubuntu GNOME 顶栏上的**只读**订阅额度 HUD，原生集成于 GNOME Shell，后台通过独立的 `systemd --user` 服务持续采集，通过用户私有 Unix socket 向顶栏推送脱敏快照。
+
+已接入真实来源：**pi Codex 多账号池**、**`cage-shell` 选中的 Claude Code 登录**，以及 **Antigravity (AGY) 多账号池**。不是网页套壳，不修改任何登录凭据，也不会用演示数据填补查询失败。
+
+> **支持范围**：当前支持 **GNOME Shell 42**（Ubuntu 22.04 LTS）。支持更高版本 GNOME 前需先完成模块/API 迁移与原生验证。
+
+![Codex 多账号面板与三来源顶栏总览](docs/assets/overview-codex.png)
+
+> *注：本页所有截图与录屏均在隔离 GNOME Shell 42 会话中由真实扩展控件渲染，使用完全脱敏的合成账号数据，不含真实账号或个人额度。*
+
+---
+
+## 交互录屏
+
+完整演示：顶栏悬停展开 Claude → 切换并固定 Codex 多账号面板 → 固定状态下临时悬停查看 AGY 并自动恢复原固定面板 → 手动刷新实时反馈 → 打开原生 GTK4 设置即时切换项 → `Esc` 关闭。
+
+![GNOME 42 原生交互录屏](docs/assets/demo.gif)
+
+---
+
+## 界面截图
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Codex · pi 账号池（多账号与风险分级）</strong><br />
+      展示多账号卡片、<code>最近使用</code> 标签、70% 黄色 / 90% 红色预警、100% <code>不可用</code> 状态与北京时间重置时刻。
+      <br /><br />
+      <img src="docs/assets/overview-codex.png" alt="Codex 多账号面板" />
+    </td>
+    <td width="50%">
+      <strong>Claude Code · Cage</strong><br />
+      展示 Cage 所选订阅的 <code>5 小时</code> 与 <code>7 天 · 全部模型</code> 额度窗口、可用状态与重置时间。
+      <br /><br />
+      <img src="docs/assets/panel-claude.png" alt="Claude Code 面板" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Antigravity · pi 账号池（4 窗口与紧凑顶栏）</strong><br />
+      顶栏自动折叠为 <code>Gemini 周</code> / <code>Gemini 5h</code> 短标签，下拉展示全部 4 个窗口；非当前登录账号明确标示 <code>未知</code>，不假定为 0%。
+      <br /><br />
+      <img src="docs/assets/panel-agy.png" alt="Antigravity 面板" />
+    </td>
+    <td width="50%">
+      <strong>原生 GTK4 偏好设置</strong><br />
+      通过 GSettings 即时生效：切换芯片账号策略、已用 / 剩余口径、重置时间、状态圆点、悬停延迟、刷新间隔与 90% 提醒。
+      <br /><br />
+      <img src="docs/assets/settings-native.png" alt="原生 GTK4 设置页" />
+    </td>
+  </tr>
+</table>
+
+---
+
+## 核心特性
+
+- **三来源统一顶栏**：顶栏并排展示 **Claude / Codex / AGY** 芯片，统一呈现来源、账号别名、可用性、最多两个紧凑窗口、进度条与重置时刻。
+- **清晰的状态语义**：
+  - 绿色 **可用** / 红色 **不可用** / 灰色 **未知** 严格区分；任一已返回窗口耗尽或服务商限额标为不可用；旧数据、查询失败或已过重置时刻标为未知，绝不将未知当作 0%。
+  - 进度条与数值按 **70% 黄色 / 90% 红色** 提示风险；达到 90% 时由后台发送桌面通知（进程内按窗口去重）。
+  - 所有重置时间统一按**北京时间（UTC+8）**显示为 `MM-DD HH:mm 重置`，缺失时不编造时间。
+- **顺滑的原生交互**：
+  - 悬停 **120 ms** 展开，移开 **280 ms** 收起；点击芯片或图钉固定，`Esc` 关闭。
+  - 固定某一来源后，悬停查看其他来源再移开，自动恢复原先固定的下拉面板。
+  - 完整键盘操作：聚焦芯片后按 `Enter` 直接固定，`Esc` 收起。
+  - HUD 独立字号（顶栏约 14px，下拉正文 14px、额度数字 18px），无需修改桌面全局缩放或字体。
+- **后台与顶栏解耦**：
+  - 采集逻辑运行在 `systemd --user` 服务 `pi-quota-hud.service` 中；停用顶栏或锁屏不中断后台监控与告警。
+  - 顶栏与后台通过 `$XDG_RUNTIME_DIR/pi-quota-hud/status.sock` 通信，后台重启后顶栏每 5 秒自动重连。
+- **统一来源注册**：新增同类“账号 + 百分比额度窗口”来源，只需新增一个读取模块并在 `extension/sources.json` 登记一条配置，详见 [来源接入说明](docs/source-interface.md)。
+
+---
+
+## 架构与后台服务
+
+```mermaid
+flowchart LR
+  subgraph Sources["真实本地来源（只读）"]
+    Codex["pi Codex 账号池\nwham/usage"]
+    Claude["cage-shell PTY\nClaude /usage"]
+    AGY["pi-agy-account-pool\nagy usage --json"]
+  end
+
+  subgraph Daemon["systemd --user: pi-quota-hud.service"]
+    Collector["src/collector.mjs --serve\n定时轮询 · 失败退避 · 90% 桌面通知"]
+  end
+
+  subgraph UI["GNOME Shell 42: pi-quota-hud@local"]
+    Topbar["顶栏芯片 + 下拉面板 + GTK4 设置\nGSettings 偏好持久化"]
+  end
+
+  Codex --> Collector
+  Claude --> Collector
+  AGY --> Collector
+  Collector <-->|"Unix Socket (dir 0700 / sock 0600)\n脱敏 JSON 快照 + 白名单控制指令"| Topbar
+```
+
+安装脚本会创建并启用用户级 `pi-quota-hud.service`（`~/.config/systemd/user/pi-quota-hud.service`），随图形会话自启动、退出图形会话时停止，不需要 `sudo` 或 `linger`。
+
+```sh
+# 查看服务状态与日志
+systemctl --user status pi-quota-hud.service
+systemctl --user restart pi-quota-hud.service
+journalctl --user -u pi-quota-hud.service -n 30 --no-pager
+
+# 停止后台并取消登录自启动 / 重新恢复
+systemctl --user disable --now pi-quota-hud.service
+systemctl --user enable --now pi-quota-hud.service
+
+# 仅停用顶栏（后台仍继续采集与告警）
+gnome-extensions disable pi-quota-hud@local
+```
+
+---
 
 ## 安装与启用
 
-需要 Node.js **22.19+**、GNOME Shell 42、systemd 用户会话、Python 3（含 `pyte`）、已安装并登录的 pi 及可用 `cage-shell` 的 Claude Code。
-AGY 面板还需要已在 pi 全局安装 `@maxiaochao/pi-agy-account-pool`，以及可用的 AGY 登录。桌面通知使用 `notify-send`。
+### 环境依赖
+
+- **Node.js 22.19+**
+- **GNOME Shell 42** 与 `systemd --user` 图形会话
+- **Python 3**（含 `pyte`，用于解析 Claude PTY 画面）与 `notify-send`（用于桌面通知）
+- 对应来源工具：
+  - Codex：已安装并登录的 pi（复用 `@maxiaochao/pi-openai-account-pool@0.1.7`）
+  - Claude：可用 `cage-shell` 的 Claude Code 登录
+  - AGY：在 pi 全局安装的 `@maxiaochao/pi-agy-account-pool` 及可用 AGY 登录
+
+### 安装步骤
 
 ```sh
 npm install --ignore-scripts --legacy-peer-deps
@@ -26,176 +151,92 @@ npm run install:gnome
 npm start
 ```
 
-扩展安装到：
+扩展及打包后的后端安装到：
 
 ```text
 ~/.local/share/gnome-shell/extensions/pi-quota-hud@local
 ```
 
-首次安装后，GNOME 42 可能尚未发现扩展。可以重新登录；在 X11 下，也可以保存工作后按 **Alt+F2 → 输入 `r` → 回车**，然后再运行 `npm start`。安装脚本不会重启桌面。
+> **首次安装或更新扩展 JavaScript 后**：GNOME Shell 42 可能缓存旧扩展脚本，不会仅靠 `disable/enable` 热加载新版 JS。请先保存工作，在 X11 下按 **Alt+F2 → 输入 `r` → 回车** 重载 Shell（其他会话请重新登录），随后启用扩展：
+>
+> ```sh
+> gnome-extensions enable pi-quota-hud@local
+> ```
+>
+> 仅更新后端时，运行 `npm run install:gnome` 会自动重启后台服务，直接重新启用顶栏即可；仅更新 CSS 时停用/启用扩展即可生效。安装脚本不会自动重启桌面。
 
-安装包包含后端和固定版本的 Codex 账号池读取依赖，不依赖本仓库目录继续存在。
-Node、Claude 可执行文件和 pi 中全局安装的 AGY 账号池插件仍需保留。更新扩展代码后，需要重新安装并重启 Shell / 重新登录。
+---
 
-更新可直接运行 `npm run install:gnome`：它会部署文件并重启后台服务，不重启桌面。
-仅后端更新可以直接恢复顶栏；仅 CSS 更新可停用/启用扩展。
-扩展 JavaScript 更新不能依赖停用/启用来“热加载”，GNOME 42 可能继续使用缓存代码。
-此时仍需保存工作后重载 Shell（X11）或重新登录；安装成功不等于顶栏新版已加载。
+## 使用说明与边界
 
-只停用顶栏（后台继续采集）：
+### 多账号与只读边界
 
-```sh
-gnome-extensions disable pi-quota-hud@local
-```
+- **Codex**：仅读取 `auth.json` 中当前账号池引用的账户，不把已删除账户或孤立凭据当作现有账户。`最近使用` 表示整台机器最近一次成功请求的账户（不是单个 pi 会话的实时活动账号），`首选` 来自账号池偏好。
+- **Claude**：展示 `cage-shell` 当前选中的订阅登录。
+- **AGY**：列出 `pi-agy-account-pool` 中所有已保存账户；因 `agy usage --json` 仅返回当前登录额度，其他账户显示本后台同进程中切换前观测到的旧额度，或明确标为未知。
+- **只读原则**：HUD 不实现 `/codex_pool use`、`/agy_pool use` 或任何添加、删除、切换登录操作，账户管理继续在 pi / Claude Code / AGY 原工具中完成，HUD 刷新后自动同步。
 
-## systemd 自启动与后台
+### 刷新与 Claude 失败退避
 
-安装命令会创建并启用 **用户级** `pi-quota-hud.service`。不需要 sudo。
-服务随图形会话启动、退出图形会话时停止；没有启用开机未登录运行或 linger。
-GNOME 扩展仍由 GNOME 在登录时加载，不由 systemd 绘制。
+- 默认每 **2 分钟** 轮询一次，手动刷新带 **10 秒** 最小间隔保护。
+- Claude 额度查询失败后，后台按 **5 → 10 → 20 → 30 分钟** 指数退避（后续保持 30 分钟），冷却期间手动刷新也不会重复打开 `cage-shell`，面板直接提示最早重试时刻；Codex 与 AGY 仍正常刷新。
 
-```sh
-systemctl --user status pi-quota-hud.service
-systemctl --user restart pi-quota-hud.service
-journalctl --user -u pi-quota-hud.service -n 30 --no-pager
-
-# 停止后台，并取消后续登录自启动
-systemctl --user disable --now pi-quota-hud.service
-
-# 恢复后台及登录自启动
-systemctl --user enable --now pi-quota-hud.service
-```
-
-关闭下拉、停用顶栏或锁屏，不会终止额度采集。后台异常退出时由 systemd 重启。
-顶栏断开后每 5 秒尝试重连；不启动备用采集进程，也不降级为演示数据。
-通知由后台发送，即使顶栏关闭也可提醒。服务重启会重置内存中的提醒去重。
-
-通信只走 `$XDG_RUNTIME_DIR/pi-quota-hud/status.sock`。目录权限 0700，socket 权限 0600，
-不监听 TCP 或局域网端口。服务单元位于 `~/.config/systemd/user/pi-quota-hud.service`。
-更改安装路径变量后重新安装，单元会更新为实际的 Node / Claude 路径。
-
-## 使用
-
-- 顶栏分别显示 **Claude / Codex / AGY** 芯片。
-- HUD 单独使用较大字体：顶栏约 14px，下拉正文 14px、额度数字 18px。无需放大全局字体。
-- 悬停 **120 ms** 展开；移开 **280 ms** 收起。
-- 点击芯片或图钉固定；`Esc` 关闭。
-- 固定后临时悬停另一服务，移开时返回原固定下拉。
-- 键盘聚焦芯片展开后，`Enter` 可以直接固定。
-- 下拉显示该服务的全部真实账户，以及各账户实际返回的额度窗口。
-- Codex、Claude Code 和 AGY 的顶栏、账户卡片及状态圆点区分：绿色“可用”、红色“不可用”、灰色“未知”。
-  仅以最新观测判定；任一已返回窗口耗尽或服务商明确限额时标为不可用。旧数据、查询失败、
-  已过重置时间，或无额度数据且未明确限额时标为未知，不假定可用。百分比的 70% / 90% 风险配色不变。
-- 所有来源返回的重置时刻统一按北京时间（UTC+8）的 `MM-DD HH:mm 重置` 显示，例如 `12-25 09:30 重置`。
-  时间来自来源返回的重置时间；未知或已过期仍明确提示，不为 AGY 缺失的重置时间编造值。
-- 顶栏窗口统一使用短标签；AGY 例如显示 `Gemini 周` / `Gemini 5h`，下拉仍显示完整窗口名称。
-- 默认显示**已用百分比**，与设计稿一致。70% 黄色，90% 红色。
-- 在“设置”中修改已用 / 剩余、最近使用 / 最空闲、状态圆点、重置时间、悬停方式和刷新间隔。
-- 默认每 **2 分钟**读取一次。手动刷新有 10 秒最小间隔。
-- Claude 额度查询失败后，后台按 **5 → 10 → 20 → 30 分钟**退避，后续失败保持 30 分钟。
-  冷却期间手动刷新也不会再次打开 `cage-shell` 查询 Claude 额度；Codex 仍正常刷新。到期后的下一轮刷新自动重试，
-  成功后恢复正常间隔。面板显示最早重试时刻；能确认同账号时旧观测标旧，无法确认身份或切换账号后不复用旧观测与退避。
-- 已用 90% 时提醒；旧数据、演示数据不触发通知。同一额度窗口的提醒在进程内去重。
-
-### 真实账户与“使用中”的边界
-
-Codex 只显示 `auth.json` 中**当前账号池引用的账户**。不会把已删除的账户、孤立凭据或历史冷却记录当成现有账户。每次刷新重新读取池成员。
-
-“最近使用”是账号池记录的**整台机器最近成功请求的账户**，不是某个 pi 会话的实时活动账户。“首选”来自账号池偏好。不同 pi 会话可以使用不同账户，因此不显示不可靠的“使用中”标签。
-
-Claude 显示 `cage-shell` 实际选中的一个订阅登录。不会生成设计稿里的“个人 / 工作 / 备用”示例账号。
-
-AGY 显示 `pi-agy-account-pool` 中全部已保存账户。`agy usage --json` 只能读取当前登录，
-因此只有当前账户有实时额度；其他账户显示切换前由本后台观测到的旧额度，或明确显示未知。
-顶栏使用一个 AGY 芯片，展开后显示全部账户；下拉显示当前账户返回的全部额度窗口，顶栏最多显示前两个。
-
-**本版不实现 `/codex_pool use`、`/agy_pool use` 或任何添加、删除、切换登录。**
-仍在 pi 中使用 `/codex_pool`、`/codex_pool use`、`/agy_pool` 和 `/agy_pool use`；HUD 刷新后反映变化。
-Codex 的 `use` 修改后续新会话的首选，不强切已运行的会话；AGY 切换对当前用户全局生效。
+---
 
 ## 数据来源与安全
 
-| 来源 | 读取方式 |
-|---|---|
-| Codex | 复用 `@maxiaochao/pi-openai-account-pool@0.1.7` 的账户解析和 `wham/usage` 读取函数 |
-| Claude | 私有 PTY 进入 `cage-shell`，哈希 `CAGE_CLAUDE_ACCOUNT_ID` 确认账户，确认 `/usage` 命令建议后解析窗口 |
-| AGY | 全局安装到 pi 的 `pi-agy-account-pool` 列出账号；它通过 `agy usage --json` 读取当前登录额度 |
+| 来源 | 读取方式 | 凭据边界 |
+|---|---|---|
+| **Codex** | 复用 `@maxiaochao/pi-openai-account-pool@0.1.7` 读取池成员与 `wham/usage` | 仅用未过期 access token，不兑换 refresh token，不写 `auth.json` |
+| **Claude** | 私有 PTY 进入 `cage-shell`，哈希 `CAGE_CLAUDE_ACCOUNT_ID` 确认身份，识别 `/usage` 建议后解析画面 | 不向 HUD 暴露 token；禁用 hooks/MCP，不发送用户提示词，不产生模型生成 |
+| **AGY** | 调用已安装账号池的只读 `status` 命令枚举账号并读取 `agy usage --json` | 不读取、复制或切换钥匙串凭据 |
 
-- Codex 只使用尚未过期的 access token。HUD 不兑换 refresh token，不写 `auth.json` 或账号池状态。
-- Codex token 过期时，提示在 pi 中执行 `/codex_pool status`。已有历史观测会标成旧数据。
-- Claude 不向 HUD 暴露 token；令牌仍由 Cage 内的官方 CLI 管理，HUD 不复制凭据、不切换身份。
-- Claude 查询不发送用户提示词，不产生模型生成；禁用 hooks 与 MCP，且仅在识别到 `/usage` 命令建议后提交回车。
-- AGY 通过已安装账号池的只读 `status` 命令列出钥匙串账户并查询当前额度；HUD 不读取、复制或切换其凭据。
-- HTTP 查询禁止重定向。非法百分比会拒绝更新，不会钳制成 0%。
-- 同一账户更新凭据或单次查询失败后保留已有观测并明确标旧；无法确认身份或换号时不借用旧观测。
-- 原始响应、终端流、请求头和错误详情不进入桌面 UI。
-- UI 只接收脱敏账户标签、套餐、百分比、重置时间和状态。
-- 旧数据、未返回的窗口、过了重置时间的数据都不会被当成“0% 已用”。
-- 后端停止时明确提示并自动重连；旧数据标旧。停止 systemd 服务时取消在途查询并清理 PTY 与 CLI 子进程。
+- **通信隔离**：仅监听 `$XDG_RUNTIME_DIR/pi-quota-hud/status.sock`（目录 `0700`、socket `0600`），不开放任何 TCP/局域网端口，仅接受白名单控制指令。
+- **数据脱敏**：原始响应、终端流、请求头、错误堆栈与凭据全部留在后端，UI 仅接收脱敏后的账户标签、套餐、百分比、重置时间与状态。
+- **身份与过期防护**：同账户单次查询失败可保留旧观测并明确标旧；换号或无法确认身份时不复用旧观测与退避状态。HTTP 请求禁止重定向，非法百分比拒绝更新。
+- **清理机制**：停止 `pi-quota-hud.service` 时自动取消在途请求并清理 PTY 与 CLI 子进程。
 
-三种读取接口都可能随服务商、CLI 或 `/usage` 画面变化。接口不兼容时显示不可用，而不是猜测额度。
+### 配置变量
 
-Claude 额度查询失败后采用上述本地退避（5 → 10 → 20 → 30 分钟），冷却期间不再进入 `cage-shell`。
-退避和旧观测保存在后台内存中；重启后台会清空。不要用重启或反复点击来规避等待。
-
-## 配置目录
-
-安装时会捕获下列路径变量；修改后重新运行 `npm run install:gnome`：
+安装时捕获以下环境变量，变更后重新运行 `npm run install:gnome` 即可刷新服务单元中的路径：
 
 ```text
 PI_CODING_AGENT_DIR          默认 ~/.pi/agent
 ```
 
-Claude 侧通过用户交互式 Bash 中的 `cage-shell` 进入 Cage，不再捕获 `PI_CLAUDE_CODE_*` 或 `CLAUDE_CONFIG_DIR`。
+显示偏好保存在 GSettings schema `org.gnome.shell.extensions.pi-quota-hud`（不含任何凭据）。
 
-显示偏好使用 GSettings，schema 为 `org.gnome.shell.extensions.pi-quota-hud`。不存储凭据。
-后台启动时只读加载已保存的刷新和通知设置；顶栏修改设置后同步到后台。
+---
 
 ## 验证与开发
 
 ```sh
-npm test              # 账户归属、异常、过期、窗口计算、通知、刷新并发
-npm run probe         # 查询真实额度，输出脱敏 JSON
-npm run preview       # 仅演示数据：http://127.0.0.1:4173/?demo=1
+npm test              # 账户归属、过期、退避、窗口计算、通知、并发与安装检查
+npm run probe         # 单次真实只读探测，输出脱敏 JSON
+npm run preview       # 浏览器演示预览（仅合成数据）：http://127.0.0.1:4173/?demo=1
 node scripts/browser-check.mjs
 ```
 
-浏览器检查需要 Chrome CDP 在 `127.0.0.1:9222`，以及已启动的 preview。它通过真实指针 / 键盘事件验证交互并保存截图到 `artifacts/`。浏览器预览不会读取真实凭据。
+- `npm test` 需要 Node.js 22.19+、Python 3 与 `glib-compile-schemas`。
+- `scripts/browser-check.mjs` 通过 Chrome CDP 验证交互回归与布局（不接触真实凭据）。
+- `scripts/native-check.py` 在隔离的 `Xephyr` + 独立 D-Bus + 独立 XDG 配置/缓存环境中测试真实 GNOME 42 控件，执行任何输入前通过 `scripts/native_guard.py` 的 `ensure_isolated_session()` 强制校验，拒绝操作主桌面。历史验证与边界记录见 [验证记录](docs/verification.md)。
 
-`npm test` 还需要 Python 3 和 `glib-compile-schemas`。
-原生安全检查使用合成数据；安装检查写入临时目录并模拟桌面/服务管理命令，不连接桌面或改动正式服务。
-
-`scripts/native-check.py` 验证真正的 GNOME 控件。输入操作前，它检查会话总线所属 Shell 的显示与配置目录、AT-SPI 总线及其进程归属、dconf 写入进程的配置目录。仅设置 `DISPLAY=:99` 不足以通过检查。需要 Xephyr、独立 D-Bus、python3-pyatspi 和 ImageMagick。创建隔离 D-Bus **之前**就应设置隔离的 `DISPLAY`、`XAUTHORITY`、`XDG_CONFIG_HOME` 和 `XDG_CACHE_HOME`，避免 D-Bus 激活服务继承主桌面设置。原生检查连接已运行的用户服务，停用顶栏时验证后台仍可读取，不停止服务。
-
-结构：
+### 目录结构
 
 ```text
-extension/            GNOME 顶栏、原生设置、GSettings、共享展示规则
-extension/sources.json 统一来源注册表：面板、后台、设置页共用
-src/                  真实额度读取与后台监控
-ui/                   浏览器交互预览（明确使用演示数据）
-scripts/              安装、启动、预览、浏览器与原生检查
-tests/                Node 内置测试
+extension/             GNOME 42 顶栏扩展、GTK4 设置页、GSettings schema、共享展示逻辑
+extension/sources.json 统一来源注册表（前后端与设置页共用）
+src/                   真实额度读取器、后台监控、桌面通知与 Unix socket 服务
+ui/                    浏览器交互预览（明确标注演示数据）
+scripts/               安装、systemd 单元生成、启动、浏览器与隔离原生检查
+tests/                 Node 内置测试套件
+docs/                  来源接入契约、验证记录与 README 媒体素材
 ```
 
 ### 新增同类额度面板
 
-完整字段、生命周期和验证契约见 [来源接入说明](docs/source-interface.md)。
+完整契约见 [来源接入说明](docs/source-interface.md)：
 
-新增来源不再修改采集入口、顶栏列表或显示函数中的 Claude / Codex 分支：
-
-1. 在 `src/` 新增读取模块，导出 `createReader({ env })`。工厂返回 `async read(signal)`。
-   读取器返回 `{ id, accounts, message }`；可用 `src/model.mjs` 的 `provider(id, accounts, message)` 构造。
-   `accounts`、额度窗口、过期和身份校验沿用现有契约，取消信号必须传给在途查询。
-2. 在 `extension/sources.json` 登记一次：`id`、`reader` 文件名、`position`、标题、
-   `accountAlias` / `accountBadge`、账号管理提示。`reader` 必须是 `src/` 下的 `.mjs` 文件，
-   模块需要的来源专用配置由它自行读取；注册表不能放凭据。
-3. 补真实授权来源、账户归属、单位、失败与取消检查，然后重新安装。
-   新来源会自动获得通用额度面板与设置行。浏览器预览默认显示空账户，不生成虚假额度；
-   如需演示窗口，在 `ui/demo.mjs` 单独加入明确的合成数据。
-
-工厂读取身份、凭据和额度；统一监控负责刷新，面板只读脱敏数据。
-该接口适用于当前“账号 + 百分比额度窗口”面板，不是任意布局的插件系统。
-新增完全不同的界面时，需另行设计展示接口。注册变更不是热插拔，扩展仍需部署及相应 Shell 重载。
-
-首版不提供 GNOME 45+、KDE 或其他 Linux 桌面的兼容保证。需要新版 GNOME 时，应先迁移扩展模块格式并做原生验证，而不是直接扩大 `shell-version`。
+1. 在 `src/` 新增读取模块，导出 `createReader({ env })`，返回 `async read(signal)` 并输出 `{ id, accounts, message }`（需透传 `AbortSignal`）。
+2. 在 `extension/sources.json` 登记一条配置（`id`、`reader`、`position`、标题与账号管理提示，禁止存放凭据）。
+3. 补充真实授权来源、账户归属、失败与取消测试后重新安装并按需重载 Shell。
