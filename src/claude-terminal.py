@@ -27,7 +27,9 @@ ACCOUNT = re.compile(rb'(?:\r?\n)HUD-CAGE-ACCOUNT (?:(?P<id>[a-f0-9]{64})  -)?\r
 TITLE = re.compile(r'\bClaude Code v\d+(?:\.\d+)+\b')
 PLAN = re.compile(r'\bClaude (Pro|Max|Team|Enterprise|Free)\b')
 COMMAND = '❯ /usage Show session cost, plan usage, and activity stats'
-WEEKLY = re.compile(r'Current week \((Opus|Sonnet|Haiku|Fable)(?: only)?\)')
+SESSION = re.compile(r'Current session(?:\s*·.*)?')
+WEEKLY_ALL = re.compile(r'Current week \(all models\)(?:\s*·.*)?')
+WEEKLY = re.compile(r'Current week \((Opus|Sonnet|Haiku|Fable)(?: only)?\)(?:\s*·.*)?')
 MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 RESET = re.compile(r'Resets (?:(\w{3}) (\d{1,2}), )?(\d{1,2})(?::(\d{2}))?(am|pm) \(([A-Za-z_+0-9/-]+)\)(?: · .*)?')
 
@@ -68,16 +70,21 @@ def reset_timestamp(line, window_id, now):
     return next(iter(candidates)) if len(candidates) == 1 else None
 
 
+def window_id_for(line):
+    if SESSION.fullmatch(line):
+        return 'five_hour'
+    if WEEKLY_ALL.fullmatch(line):
+        return 'seven_day'
+    if (family := WEEKLY.fullmatch(line)):
+        return 'weekly_' + family[1].lower()
+    return None
+
+
 def parse_windows(lines, now):
     windows = {}
     for i, line in enumerate(lines[:-2]):
-        if line == 'Current session':
-            window_id = 'five_hour'
-        elif line == 'Current week (all models)':
-            window_id = 'seven_day'
-        elif (family := WEEKLY.fullmatch(line)):
-            window_id = 'weekly_' + family[1].lower()
-        else:
+        window_id = window_id_for(line)
+        if not window_id:
             continue
         used = re.search(r'(?<!\S)(\d{1,3}(?:\.\d+)?)% used$', lines[i + 1])
         if not used or float(used[1]) > 100 or window_id in windows:
@@ -161,7 +168,7 @@ class Terminal:
                 # Ink can render the footer and the usage rows in separate writes.
                 dialog = any(re.search(r'\bStatus\b.*\bUsage\b.*\bStats\b', line) for line in lines)
                 ready = (dialog and any('esc to close' in line.lower() for line in lines)
-                         and any(line == 'Current session' or line.startswith('Current week (') for line in lines))
+                         and any(window_id_for(line) for line in lines))
                 if ready:
                     if frame_at is None or lines != prev_lines:
                         frame_at = time.monotonic() + 0.3

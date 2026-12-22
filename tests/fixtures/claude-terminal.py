@@ -47,11 +47,21 @@ if mode == 'hang':
 if mode == 'oversize':
     while True:
         os.write(1, b'x' * 16384)
-frame(' Settings: Status  Usage  Stats',
-      ' Current session', ' ███    0% used' if mode != 'invalid' else ' ███    101% used',
-      ' Resets 5pm (Asia/Shanghai) · 2h left',
-      ' Current week (all models)', ' ███    42% used', ' Resets Dec 19, 3:30pm (Asia/Shanghai)',
-      ' Current week (Sonnet only)', ' ███    19% used', ' Resets unknown',
-      ' Extra usage', ' ███    99% used', ' private token: test-secret', ' Esc to close')
+if mode == 'promo':
+    frame(' Settings  Status  Config  Usage  Stats',
+          ' 2x usage and a free reset',
+          ' Current session · 2x', ' ██▌ ▌ ┃  5% used',
+          ' Resets 5pm (Asia/Shanghai) · 3h 43m of 5h',
+          ' Current week (all models) · Up to 2x', ' ██████████ ┃  20% used',
+          ' Resets Dec 19, 3:30pm (Asia/Shanghai) · day 4 of 7',
+          ' Current week (Sonnet only) · 2x', ' ███    19% used', ' Resets unknown',
+          ' Extra usage · 2x', ' ███    99% used', ' private token: test-secret', ' Esc to close')
+else:
+    frame(' Settings: Status  Usage  Stats',
+          ' Current session', ' ███    0% used' if mode != 'invalid' else ' ███    101% used',
+          ' Resets 5pm (Asia/Shanghai) · 2h left',
+          ' Current week (all models)', ' ███    42% used', ' Resets Dec 19, 3:30pm (Asia/Shanghai)',
+          ' Current week (Sonnet only)', ' ███    19% used', ' Resets unknown',
+          ' Extra usage', ' ███    99% used', ' private token: test-secret', ' Esc to close')
 while True:
     time.sleep(10)

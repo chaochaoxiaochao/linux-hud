@@ -46,6 +46,20 @@ test('Claude opens cage-shell and submits only the recognized /usage command on 
   await noChild(f.pidFile);
 });
 
+test('Claude parses window headings with promo suffixes while ignoring Extra usage', async t => {
+  const f = await fixture(t, 'promo');
+  const result = await f.read();
+  assert.equal(result.accounts[0]?.status, 'live', result.message);
+  assert.equal(result.accounts[0].plan, 'pro');
+  assert.deepEqual(result.accounts[0].windows.map(({ id, usedPercent, resetsAt }) => [id, usedPercent, resetsAt]), [
+    ['five_hour', 5, Date.parse('2026-12-15T09:00:00Z')],
+    ['seven_day', 20, Date.parse('2026-12-19T07:30:00Z')],
+    ['weekly_sonnet', 19, null],
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /private-cage-id|private-user|test-secret/);
+  await noChild(f.pidFile);
+});
+
 test('Claude stops without submitting /usage when there is no matching slash command', async t => {
   const f = await fixture(t, 'no-command');
   const result = await f.read();
