@@ -60,6 +60,20 @@ test('Claude parses window headings with promo suffixes while ignoring Extra usa
   await noChild(f.pidFile);
 });
 
+test('Claude parses tall and overflowing /usage screens when breakdown pushes footer past 48 rows', async t => {
+  for (const mode of ['tall', 'overflow']) {
+    const f = await fixture(t, mode);
+    const result = await f.read();
+    assert.equal(result.accounts[0]?.status, 'live', `${mode}: ${result.message || result.accounts[0]?.notice}`);
+    assert.equal(result.accounts[0].plan, 'pro');
+    assert.deepEqual(result.accounts[0].windows.map(({ id, usedPercent, resetsAt }) => [id, usedPercent, resetsAt]), [
+      ['five_hour', 38, Date.parse('2026-12-15T09:00:00Z')],
+      ['seven_day', 62, Date.parse('2026-12-19T07:30:00Z')],
+    ]);
+    await noChild(f.pidFile);
+  }
+});
+
 test('Claude stops without submitting /usage when there is no matching slash command', async t => {
   const f = await fixture(t, 'no-command');
   const result = await f.read();

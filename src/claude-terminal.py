@@ -20,7 +20,7 @@ except ImportError:
     print('{"error":"terminal_missing"}')
     sys.exit(0)
 
-COLS, ROWS = 120, 48
+COLS, ROWS = 120, 120
 SHELL = "set +m; command -v cage-shell >/dev/null && cage-shell"
 LAUNCH = r'''printf '\nHUD-CAGE-ACCOUNT %s\n' "$(if [ -n "${CAGE_CLAUDE_ACCOUNT_ID:-}" ]; then printf '%s' "$CAGE_CLAUDE_ACCOUNT_ID" | sha256sum; fi)"; [ -n "${CAGE_CLAUDE_ACCOUNT_ID:-}" ] && exec claude --strict-mcp-config --mcp-config '{"mcpServers":{}}' --settings '{"disableAllHooks":true}'; exit'''
 ACCOUNT = re.compile(rb'(?:\r?\n)HUD-CAGE-ACCOUNT (?:(?P<id>[a-f0-9]{64})  -)?\r?\n')
@@ -167,8 +167,8 @@ class Terminal:
             elif self.stage == 'usage_missing':
                 # Ink can render the footer and the usage rows in separate writes.
                 dialog = any(re.search(r'\bStatus\b.*\bUsage\b.*\bStats\b', line) for line in lines)
-                ready = (dialog and any('esc to close' in line.lower() for line in lines)
-                         and any(window_id_for(line) for line in lines))
+                footer = any('esc to close' in line.lower() for line in lines) or lines[-1].endswith('↓')
+                ready = dialog and footer and any(window_id_for(line) for line in lines)
                 if ready:
                     if frame_at is None or lines != prev_lines:
                         frame_at = time.monotonic() + 0.3

@@ -47,7 +47,36 @@ if mode == 'hang':
 if mode == 'oversize':
     while True:
         os.write(1, b'x' * 16384)
-if mode == 'promo':
+if mode in ('tall', 'overflow'):
+    rows = os.get_terminal_size(0).lines
+    dialog = [
+        ' Settings  Status  Config  Usage  Stats',
+        '',
+        ' 2x usage and a free reset',
+        ' Current session · 2x',
+        ' ███████████████████   ┃ ▌  38% used',
+        ' Resets 5pm (Asia/Shanghai) · 2h 13m of 5h',
+        ' Current week (all models) · Up to 2x',
+        ' ███████████████████████████████  62% used',
+        ' Resets Dec 19, 3:30pm (Asia/Shanghai) · day 6 of 7',
+        " What's contributing to your usage?",
+    ]
+    padding = 45 if mode == 'tall' else rows
+    dialog.extend(f' {i}%  Tip line {i}' for i in range(1, padding + 1))
+    dialog.extend([
+        ' Usage credits',
+        ' Usage credits are off · /usage-credits to turn them on',
+        ' Session',
+        ' Estimated cost: $0.0000',
+        ' ←/→ to switch · f to fix 4 of 5 · esc to close',
+    ])
+    if len(dialog) > rows:
+        visible = dialog[:rows]
+        visible[-1] = f'{visible[-1]}   ↓'
+        frame(*visible)
+    else:
+        frame(*dialog)
+elif mode == 'promo':
     frame(' Settings  Status  Config  Usage  Stats',
           ' 2x usage and a free reset',
           ' Current session · 2x', ' ██▌ ▌ ┃  5% used',
