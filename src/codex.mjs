@@ -33,7 +33,10 @@ function fingerprint(accounts, entries) {
 const isPercent = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100;
 
 async function validateResponse(response) {
-  if (!response.ok) return response;
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    return response;
+  }
   // Upstream 0.1.7 clamps invalid percentages. Validate the bounded raw body
   // before reusing its transport/normalization so -1 can never become live 0%.
   if (!response.body) throw new Error('empty_usage');
@@ -71,9 +74,37 @@ function priorUsage(cached, record, now) {
     .sort((a, b) => b.observedAtMs - a.observedAtMs)[0];
 }
 
+function fetchWithDeadline(run, { signal, timeoutMs }) {
+  const attempt = new AbortController();
+  const combined = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal;
+  let work;
+  try { work = Promise.resolve(run(combined)); }
+  catch (error) { work = Promise.reject(error); }
+  if (!(Number.isFinite(timeoutMs) && timeoutMs > 0)) return work;
+  work.catch(() => {});
+  let timer, onAbort;
+  return Promise.race([
+    work,
+    new Promise((_, reject) => {
+      if (signal?.aborted) return reject(signal.reason);
+      onAbort = () => reject(signal.reason);
+      signal?.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => {
+        const error = new Error('usage_timeout');
+        attempt.abort(error);
+        reject(error);
+      }, timeoutMs);
+      timer.unref?.();
+    }),
+  ]).finally(() => {
+    clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+  });
+}
+
 export function createCodexReader({
   env = process.env, agentDir = env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
-  fetch = globalThis.fetch, now = Date.now,
+  fetch = globalThis.fetch, now = Date.now, timeoutMs = 10_000,
 } = {}) {
   const cached = new Map();
   const authPath = join(agentDir, 'auth.json');
@@ -103,11 +134,11 @@ export function createCodexReader({
         notice = '登录令牌已过期，请在 pi 中运行 /codex_pool status 刷新。';
       } else {
         try {
-          usage = await fetchAccountUsage({
-            credential, accountId: a.id, now, signal,
+          usage = await fetchWithDeadline(accountSignal => fetchAccountUsage({
+            credential, accountId: a.id, now, signal: accountSignal, timeoutMs,
             // Never forward account authorization through a redirect.
             fetch: async (url, options) => validateResponse(await fetch(url, { ...options, redirect: 'error' })),
-          });
+          }), { signal, timeoutMs: timeoutMs + Math.min(2_000, timeoutMs) });
           status = 'live';
         } catch {
           if (signal?.aborted) throw signal.reason;

@@ -231,3 +231,32 @@ test('Codex honors a migrated membership storage key when account identity match
     fetch: async () => Response.json(usage()) })();
   assert.equal(result.accounts[0].status, 'live');
 });
+
+test('Codex hard-times-out a fetch that ignores abort and keeps prior observation stale', async t => {
+  const f = await fixture(t, ['a']);
+  let hang = false;
+  const reader = createCodexReader({
+    agentDir: f.dir, now: () => NOW, timeoutMs: 30,
+    fetch: async () => hang ? new Promise(() => {}) : Response.json(usage(20)),
+  });
+  assert.equal((await reader()).accounts[0].status, 'live');
+  hang = true;
+  const result = await reader();
+  assert.equal(result.accounts[0].status, 'stale');
+  assert.equal(result.accounts[0].windows[0].usedPercent, 20);
+  assert.match(result.accounts[0].notice, /失败/);
+});
+
+test('Codex cancels unread body on non-OK responses', async t => {
+  const f = await fixture(t, ['a']);
+  let cancelled = false;
+  const body = new ReadableStream({
+    cancel() { cancelled = true; },
+  });
+  const result = await createCodexReader({
+    agentDir: f.dir, now: () => NOW,
+    fetch: async () => new Response(body, { status: 502 }),
+  })();
+  assert.equal(result.accounts[0].status, 'unavailable');
+  assert.equal(cancelled, true);
+});

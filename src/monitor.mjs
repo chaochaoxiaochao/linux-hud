@@ -1,7 +1,8 @@
 import { provider, lowQuotaAlerts } from './model.mjs';
 
 export function createMonitor(readers, publish, {
-  now = Date.now, pollSeconds = 120, alertPercent = 90, minRefreshMs = 10_000, notifications = true,
+  now = Date.now, pollSeconds = 120, alertPercent = 90, minRefreshMs = 10_000,
+  readerTimeoutMs = 60_000, notifications = true,
 } = {}) {
   const controller = new AbortController();
   const seen = new Set();
@@ -33,18 +34,44 @@ export function createMonitor(readers, publish, {
     syncRefreshing();
     emit();
     return ids.map(id => {
-      const promise = (async () => {
-        let result;
-        try { result = await readers[id](controller.signal); }
-        catch { result = empty(id, '额度读取失败，请刷新。'); }
-        if (controller.signal.aborted) return;
-        const idx = snapshot.providers.findIndex(p => p.id === id);
-        snapshot.providers[idx] = { ...result, refreshing: false };
-        syncRefreshing();
-        snapshot.updatedAt = now();
-        emit();
-      })().finally(() => { inFlight.delete(id); });
-      inFlight.set(id, promise);
+      const attempt = new AbortController();
+      const signal = AbortSignal.any([controller.signal, attempt.signal]);
+      let settled = false, timer, onStop;
+      const promise = new Promise(resolve => {
+        const settle = (ok, value) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (onStop) controller.signal.removeEventListener('abort', onStop);
+          inFlight.delete(id);
+          if (!controller.signal.aborted) {
+            const result = ok ? value
+              : empty(id, value?.message === 'reader_timeout' ? '额度查询超时，请刷新。' : '额度读取失败，请刷新。');
+            const idx = snapshot.providers.findIndex(p => p.id === id);
+            snapshot.providers[idx] = { ...result, refreshing: false };
+            syncRefreshing();
+            snapshot.updatedAt = now();
+            emit();
+          }
+          resolve();
+        };
+        if (controller.signal.aborted) return settle(false, controller.signal.reason);
+        onStop = () => settle(false, controller.signal.reason);
+        controller.signal.addEventListener('abort', onStop, { once: true });
+        if (Number.isFinite(readerTimeoutMs) && readerTimeoutMs > 0) {
+          timer = setTimeout(() => {
+            const error = new Error('reader_timeout');
+            attempt.abort(error);
+            settle(false, error);
+          }, readerTimeoutMs);
+          timer.unref?.();
+        }
+        let work;
+        try { work = Promise.resolve(readers[id](signal)); }
+        catch (error) { return settle(false, error); }
+        work.then(value => settle(true, value), error => settle(false, error));
+      });
+      if (!settled) inFlight.set(id, promise);
       return promise;
     });
   }
@@ -57,17 +84,18 @@ export function createMonitor(readers, publish, {
           return Promise.resolve();
         return launch([targetId])[0];
       }
-      if (fullActive) return fullActive;
       const existing = [], toStart = [];
       for (const id of Object.keys(readers)) {
         if (inFlight.has(id)) existing.push(inFlight.get(id));
         else if (!controller.signal.aborted && now() - (lastStart.get(id) ?? -Infinity) >= minRefreshMs)
           toStart.push(id);
       }
-      if (!existing.length && !toStart.length) return Promise.resolve();
-      const promises = [...existing, ...(toStart.length ? launch(toStart) : [])];
-      fullActive = Promise.all(promises).then(() => {}).finally(() => { fullActive = undefined; });
-      return fullActive;
+      if (!toStart.length) return fullActive ?? (existing.length ? Promise.all(existing).then(() => {}) : Promise.resolve());
+      const promises = [...existing, ...launch(toStart)];
+      const batch = Promise.all(promises).then(() => {});
+      fullActive = batch;
+      batch.finally(() => { if (fullActive === batch) fullActive = undefined; });
+      return batch;
     },
     setNotifications(enabled) {
       if (snapshot.notificationsEnabled === enabled) return;

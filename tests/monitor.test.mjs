@@ -102,3 +102,57 @@ test('Display settings update polling metadata without changing account facts', 
   assert.equal(values.at(-1).notificationsEnabled, true);
   monitor.stop();
 });
+
+test('Slow provider does not block other providers on subsequent full refreshes', async () => {
+  let now = 10000, releaseCodex, codexCalls = 0, claudeCalls = 0;
+  const barrier = new Promise(resolve => { releaseCodex = resolve; });
+  const published = [];
+  const monitor = createMonitor({
+    codex: async () => { codexCalls++; await barrier; return provider('codex'); },
+    claude: async () => { claudeCalls++; return provider('claude', [], `run-${claudeCalls}`); },
+  }, s => published.push(s), { now: () => now, minRefreshMs: 10000, readerTimeoutMs: 60000 });
+
+  const first = monitor.refresh();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(codexCalls, 1);
+  assert.equal(claudeCalls, 1);
+
+  now += 15000;
+  const second = monitor.refresh();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(codexCalls, 1);
+  assert.equal(claudeCalls, 2);
+  assert.ok(published.some(s => s.providers[1].message === 'run-2'));
+
+  releaseCodex();
+  await Promise.all([first, second]);
+  assert.equal(published.at(-1).refreshing, false);
+  monitor.stop();
+});
+
+test('Hung reader that ignores abort times out, clears refreshing, and recovers on next refresh', async () => {
+  let calls = 0, firstSignal;
+  const published = [];
+  const monitor = createMonitor({
+    codex: async signal => {
+      calls++;
+      if (calls === 1) {
+        firstSignal = signal;
+        return new Promise(() => {});
+      }
+      return provider('codex', [], 'recovered');
+    },
+  }, s => published.push(s), { minRefreshMs: 0, readerTimeoutMs: 40 });
+
+  await monitor.refresh('codex');
+  assert.equal(firstSignal.aborted, true);
+  assert.equal(published.at(-1).providers[0].refreshing, false);
+  assert.equal(published.at(-1).refreshing, false);
+  assert.match(published.at(-1).providers[0].message, /超时/);
+
+  await monitor.refresh('codex');
+  assert.equal(calls, 2);
+  assert.equal(published.at(-1).providers[0].message, 'recovered');
+  assert.equal(published.at(-1).refreshing, false);
+  monitor.stop();
+});
